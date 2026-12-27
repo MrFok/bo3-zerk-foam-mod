@@ -1,4 +1,4 @@
-"""Run with .build/blender/Scripts/python.exe -I -B studio/build.py --gate 2."""
+"""Run with .build/blender/Scripts/python.exe -I -B studio/build.py --gate 3."""
 
 import argparse
 import math
@@ -90,7 +90,7 @@ def master_scene():
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--gate", type=int, choices=[1, 2], required=True)
+    parser.add_argument("--gate", type=int, choices=[1, 2, 3], required=True)
     args = parser.parse_args()
     OUT.mkdir(exist_ok=True)
     os.chdir(OUT)

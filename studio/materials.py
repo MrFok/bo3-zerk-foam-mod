@@ -54,8 +54,8 @@ def build():
             shader["IOR"].default_value = (1 + f0**0.5) / (1 - f0**0.5)
         if name == P:
             shader["IOR"].default_value = 1.58
-            shader["Transmission Weight"].default_value = 0.90
-            shader["Coat Weight"].default_value = 0.35
+            shader["Transmission Weight"].default_value = 0.98
+            shader["Coat Weight"].default_value = 0.04
             shader["Alpha"].default_value = 1.0
             # Let the studio softboxes illuminate the mechanism through the pane.
             rays = nodes.new("ShaderNodeLightPath")

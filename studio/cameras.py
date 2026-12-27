@@ -1,6 +1,6 @@
 """Stampede studio lighting, cameras and registered reference comparison."""
 
-from math import radians
+from math import cos, radians, sin, tan
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -10,7 +10,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from .materials import cavity
-from .specs import ANCHORS, CALIBRATION, HEEL, INCH, LENGTH, PALETTE, REFERENCE, TOP
+from .specs import ANCHORS, CALIBRATION, HEEL, INCH, LENGTH, P, PALETTE, REFERENCE, TOP
 
 WIDTH, HEIGHT = 1920, 1040
 SPAN = 32
@@ -28,7 +28,7 @@ def setup(scene, points, gate):
     studio = bpy.data.collections.new("STUDIO")
     scene.collection.children.link(studio)
     scene.render.engine = "CYCLES"
-    scene.cycles.samples = 64 if gate == 2 else 48
+    scene.cycles.samples = 64 if gate >= 2 else 48
     scene.cycles.use_denoising = True
     scene.cycles.max_bounces = 9
     scene.cycles.transmission_bounces = 6
@@ -47,6 +47,7 @@ def setup(scene, points, gate):
         ("Key", (21, -24, 21), 23, 23),
         ("Fill", (2, 19, 25), 20, 20),
         ("Strip", (-10, 14, 22), 6.6, 19),
+        ("Rear bounce", (-12, -5, -8), 3.9, 13),
     ]:
         data = bpy.data.lights.new(name, "AREA")
         data.energy = watts * 0.36
@@ -65,14 +66,21 @@ def setup(scene, points, gate):
         hero_rr=(-0.77, -1, 0.31),
         closeup_breech=(0.10, -1, 0.14),
     )
-    if gate == 2:
+    if gate >= 2:
         rear, front = (Vector(ANCHORS[key][0]) for key in ("rear_aim", "front_aim"))
+        yaw, pitch = radians(-3), radians(-1)
         directions.update(
-            fp_hip=(-18, 1.5, 2.3),
+            fp_hip=(-cos(yaw), -sin(yaw), -tan(pitch)),
             fp_ads=rear - front,
             mag_pulled=(0.58, -1, -0.19),
             clip_clear=(0.34, -1, 0.26),
             clip_counter=(-0.34, 1, 0.26),
+        )
+    if gate >= 3:
+        directions.update(
+            top_down=(0, 0, 1),
+            rear_34=(-1, 0.54, 0.62),
+            rear_straight=(-1, 0, 0),
         )
     for name, direction in directions.items():
         cam = bpy.data.cameras.new(name)
@@ -84,18 +92,26 @@ def setup(scene, points, gate):
             cam.type = "ORTHO"
             cam.ortho_scale = SPAN * INCH
             aim(obj, (LENGTH / 2, 0, MID), direction, 45)
-        elif name == "fp_ads":
-            cam.angle = radians(25)
-            aim(obj, rear, direction, rear.x + 1.25)
-        elif name == "fp_hip":
-            cam.angle = radians(65)
-            eye = Vector((1.5, 3.4, 3.75))
+        elif name in ("fp_ads", "fp_hip"):
+            cam.sensor_fit = "HORIZONTAL"
+            cam.sensor_width = 36
+            cam.lens = 26.85 if name == "fp_ads" else 21.96
+            eye = (2.77, rear.y, rear.z) if name == "fp_ads" else (2.5, 4.2, 3.9)
             aim(obj, eye, direction, 0)
+        elif name == "top_down":
+            cam.type = "ORTHO"
+            cam.ortho_scale = SPAN * INCH
+            obj.location = Vector((LENGTH / 2, 0, 45)) * INCH
+        elif name == "rear_straight":
+            cam.lens = 34
+            # Keep the optical axis through the peep and frame the magazine below it.
+            cam.shift_y = -0.31
+            aim(obj, (-7, 0, rear.z), direction, 0)
         elif name.startswith("clip_"):
             cam.lens = 68
             aim(obj, (16.02, 0, -7.1), direction, 25.6)
-        elif name.startswith("hero") or name == "mag_pulled":
-            cam.lens = 58
+        elif name.startswith("hero") or name in ("mag_pulled", "rear_34"):
+            cam.lens = 54 if name == "rear_34" else 58
             orient = (-direction).to_track_quat("-Z", "Y")
             vertices = points
             if name == "mag_pulled":
@@ -114,7 +130,7 @@ def setup(scene, points, gate):
             aim(obj, orient @ Vector(center), direction, distance)
         else:
             cam.lens = 75
-            aim(obj, (13.45, -1.15, -0.59), direction, 20.9)
+            aim(obj, (13.45, -1.15, -0.17), direction, 20.9)
         views[name] = obj
     return views
 
@@ -253,12 +269,14 @@ def contact_sheet(scene, shoot, out):
         for obj in body:
             obj.hide_render = False
 
-        for name, watts in (("Key", 0.8), ("Fill", 0.6), ("Strip", 12)):
+        for name, watts in (("Key", 0.8), ("Fill", 0.6), ("Strip", 12), ("Rear bounce", 0)):
             bpy.data.lights[name].energy = watts
         scene.world.node_tree.nodes["Background"].inputs[1].default_value = 0.07
         panel("hero_rr", 96, 594)
 
         for name in PALETTE:
+            if name == P:
+                continue
             mat = bpy.data.materials[name]
             nodes = mat.node_tree.nodes
             flat = nodes.new("ShaderNodeEmission")
@@ -305,6 +323,10 @@ def render(scene, points, root: Path, gate):
         frame.paste(rgba, mask=alpha)
         if name.startswith("ortho"):
             overlay(name.split("_")[1], alpha, out)
+        if name.startswith("fp_"):
+            area = np.asarray(alpha).mean() / 255
+            height = (bounds[3] - bounds[1]) / alpha.height
+            print(f"{name} alpha area {area:.4%} height {height:.4%} bounds {bounds}", flush=True)
         return frame
 
     pair = Image.new("RGB", (WIDTH, HEIGHT * 2))
@@ -317,7 +339,15 @@ def render(scene, points, root: Path, gate):
     for name in ("hero_fl", "hero_rr", "closeup_breech"):
         path = out / f"stampede_{name}.png"
         shoot(name, (1600, 1000), path).save(path)
-    if gate == 2:
+    if gate >= 3:
+        for name, size in (
+            ("top_down", (1920, 840)),
+            ("rear_34", (1600, 1000)),
+            ("rear_straight", (1400, 1200)),
+        ):
+            path = out / f"stampede_{name}.png"
+            shoot(name, size, path).save(path)
+    if gate >= 2:
         for name in ("fp_hip", "fp_ads"):
             path = out / f"stampede_{name}.png"
             shoot(name, (1600, 900), path).save(path)
