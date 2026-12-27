@@ -1,0 +1,112 @@
+import json
+import sys
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import numpy as np
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from build import HERE, generate, pitch_matrix, rig, verify, xm
+
+
+class AssetTests(unittest.TestCase):
+    def test_shipped_models(self):
+        rigs = json.loads((HERE / "rig.json").read_text())
+        for name, info in rigs.items():
+            path = HERE / f"fd_relay18_{name}.XMODEL_BIN"
+            self.assertEqual(verify(path, info), info["meshes"])
+            model = xm.Model.FromFile_Bin(str(path))
+            bones = {b.name: b for b in model.bones}
+            if not info["donor"]:
+                x, pitch = (4.952 if name == "view" else 4.303), -12.581
+                np.testing.assert_allclose(bones["tag_clip"].offset, [x, 0, -0.476], atol=1e-5)
+                np.testing.assert_allclose(bones["tag_clip"].matrix, pitch_matrix(pitch).T, atol=5e-5)
+                self.assertEqual(info["weights"]["slider"], "tag_bolt_animate")
+                self.assertNotIn("tag_ads", bones)
+                self.assertAlmostEqual(info["geometry"]["rear_aim"][2], info["geometry"]["front_aim"][2])
+                self.assertGreater(x, info["geometry"]["trigger"][0])
+            pivot = bones[info["bones"]["mag"]].offset
+            mag_id = model.bones.index(bones[info["bones"]["mag"]])
+            for mesh in model.meshes:
+                bind = np.array([v.offset for v in mesh.verts])
+                moving = np.array([v.weights[0][0] == mag_id for v in mesh.verts])
+                for t in (0, 0.25, 0.5, 0.75, 1, 0.75, 0.5, 0.25, 0):
+                    pose = bind.copy()
+                    pose[moving] = (bind[moving] - pivot) @ pitch_matrix(t * 18).T + pivot - [0, 0, 6 * t]
+                    if mesh.name != "magazine" or t == 0:
+                        np.testing.assert_allclose(pose, bind, atol=1e-6)
+                    else:
+                        self.assertTrue(np.all(pose[:, 2] < bind[:, 2]))
+                        np.testing.assert_allclose(
+                            np.linalg.norm(pose - pose[0], axis=1),
+                            np.linalg.norm(bind - bind[0], axis=1),
+                            atol=1e-6,
+                        )
+
+    def test_textures(self):
+        for suffix in ("c", "g", "n", "s"):
+            with Image.open(HERE / f"fd_relay18_{suffix}.tga") as tex:
+                self.assertEqual(tex.size, (2048, 2048))
+                self.assertEqual(tex.mode, "RGB")
+                values = np.asarray(tex)
+                self.assertGreater(np.ptp(values), 100)
+                if suffix == "n":
+                    unit = values.astype(np.float32) / 127.5 - 1
+                    np.testing.assert_allclose(np.linalg.norm(unit,axis=2), 1, atol=.015)
+
+    def test_donor(self):
+        with TemporaryDirectory(dir=HERE) as tmp:
+            source = Path(tmp) / "skeleton.json"
+            source.write_text(
+                json.dumps(
+                    dict(
+                        roles={"mag": "feed"},
+                        mag_pitch=0,
+                        bones=[
+                            dict(name="j_gun", parent=-1, offset=[3, 1, 1]),
+                            dict(name="feed", parent=0, offset=[3, 6, 0.5]),
+                            dict(name="tag_optic", parent=0, offset=[3, 1, 4]),
+                            dict(name="tag_muzzle", parent=0, offset=[3, 21, 3]),
+                        ],
+                    )
+                ),
+                encoding="utf-8",
+            )
+            fitted, info = generate(True, source)
+            self.assertEqual(info["weights"]["slider"], "j_gun")
+            self.assertEqual(info["weights"]["magazine"], "feed")
+            np.testing.assert_allclose(info["geometry"]["seat"], [3, 6, 0.5])
+            np.testing.assert_allclose(info["geometry"]["flash"], [3, 21, 3])
+            path = Path(tmp) / "fit.XMODEL_BIN"
+            fitted.WriteFile_Bin(str(path), version=6)
+            verify(path, info)
+            self.assertEqual(
+                [b.name for b in xm.Model.FromFile_Bin(str(path)).bones],
+                ["j_gun", "feed", "tag_optic", "tag_muzzle"],
+            )
+            with self.assertRaisesRegex(ValueError, "Missing mag"):
+                rig(fitted.bones, {})
+            fitted.bones[3].parent = 1
+            with self.assertRaisesRegex(ValueError, "Magazine motion"):
+                rig(fitted.bones, {"roles": {"mag": "feed"}})
+
+    def test_standard_donor_formats(self):
+        with TemporaryDirectory(dir=HERE) as tmp:
+            path = HERE / "fd_relay18_world.XMODEL_BIN"
+            donor = xm.Model.FromFile_Bin(str(path))
+            raw = Path(tmp) / "donor.XMODEL_EXPORT"
+            donor.WriteFile_Raw(str(raw), version=6)
+            for source in (path, raw):
+                model, info = generate(True, source)
+                self.assertTrue(info["donor"])
+                np.testing.assert_allclose(info["geometry"]["seat"], donor.bones[1].offset, atol=0.0001)
+                self.assertEqual(len(model.bones), len(donor.bones))
+                for a, b in zip(model.bones, donor.bones):
+                    self.assertEqual((a.name, a.parent), (b.name, b.parent))
+                    np.testing.assert_allclose(a.matrix, b.matrix, atol=0.0001)
+
+
+if __name__ == "__main__":
+    unittest.main()

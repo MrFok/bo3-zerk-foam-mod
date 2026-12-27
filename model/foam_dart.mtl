@@ -1,0 +1,11 @@
+newmtl fd_cup_orange
+Kd 1 1 1
+map_Kd fd_cup_orange.tga
+Ks 0.24 0.24 0.24
+Ns 44
+
+newmtl fd_foam_blue
+Kd 1 1 1
+map_Kd fd_foam_blue.tga
+Ks 0.04 0.04 0.04
+Ns 5

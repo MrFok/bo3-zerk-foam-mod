@@ -1,0 +1,10 @@
+>mode,zm
+>type,common
+#include "zm_mod.class"
+
+scriptparsetree,scripts/zm/gametypes/_clientids.gsc
+weapon,fd_relay18
+tracer,fd_light
+tracer,fd_elite
+tracer,fd_mega
+sound,zm_mod

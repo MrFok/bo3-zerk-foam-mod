@@ -1,0 +1,19 @@
+{
+  "Name": "zm_mod",
+  "Parent": "",
+  "IsStandalone": true,
+  "IsShipped": true,
+  "NoStreamBank": false,
+  "OptimizePoint": false,
+  "MapFile": "",
+  "Sources": [
+    {
+      "Type": "ALIAS",
+      "Name": "fd_relay",
+      "Filename": "fd_relay.csv",
+      "Specs": []
+    }
+  ],
+  "Ducks": [],
+  "MusicFiles": []
+}

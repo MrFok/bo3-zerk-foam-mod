@@ -1,0 +1,190 @@
+{
+  "view": {
+    "base": "smg_standard_mp",
+    "donor": false,
+    "bones": {
+      "body": "tag_weapon",
+      "mag": "tag_clip",
+      "bolt": "tag_bolt_animate",
+      "flash": "tag_flash"
+    },
+    "weights": {
+      "lower": "tag_weapon",
+      "shell": "tag_weapon",
+      "slider": "tag_bolt_animate",
+      "magazine": "tag_clip"
+    },
+    "geometry": {
+      "grip": [
+        0.0,
+        0.0,
+        2.07843
+      ],
+      "trigger": [
+        1.40150943,
+        0.0,
+        1.37443
+      ],
+      "seat": [
+        4.952,
+        0.0,
+        1.60243
+      ],
+      "flash": [
+        20.5554717,
+        0.0,
+        3.88243
+      ],
+      "rear_aim": [
+        -1.65378113,
+        0.0,
+        6.30243
+      ],
+      "front_aim": [
+        14.09918491,
+        0.0,
+        6.30243
+      ],
+      "slider": [
+        1.96211321,
+        -1.4014,
+        4.92083
+      ]
+    },
+    "transform": [
+      [
+        0.93433962,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.91,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        0.88
+      ]
+    ],
+    "origin": [
+      0.0,
+      0.0,
+      2.07843
+    ],
+    "mag_pitch": -12.581,
+    "meshes": {
+      "lower": {
+        "vertices": 9710,
+        "triangles": 18928
+      },
+      "shell": {
+        "vertices": 26982,
+        "triangles": 52688
+      },
+      "slider": {
+        "vertices": 420,
+        "triangles": 816
+      },
+      "magazine": {
+        "vertices": 6616,
+        "triangles": 12896
+      }
+    }
+  },
+  "world": {
+    "base": "smg_standard_mp",
+    "donor": false,
+    "bones": {
+      "body": "tag_weapon",
+      "mag": "tag_clip",
+      "bolt": "tag_bolt_animate",
+      "flash": "tag_flash"
+    },
+    "weights": {
+      "lower": "tag_weapon",
+      "shell": "tag_weapon",
+      "slider": "tag_bolt_animate",
+      "magazine": "tag_clip"
+    },
+    "geometry": {
+      "grip": [
+        0.0,
+        0.0,
+        1.8132
+      ],
+      "trigger": [
+        1.21783019,
+        0.0,
+        1.2004
+      ],
+      "seat": [
+        4.303,
+        0.0,
+        1.39886364
+      ],
+      "flash": [
+        17.86150943,
+        0.0,
+        3.3835
+      ],
+      "rear_aim": [
+        -1.43703962,
+        0.0,
+        5.49
+      ],
+      "front_aim": [
+        12.2513717,
+        0.0,
+        5.49
+      ],
+      "slider": [
+        1.70496226,
+        -1.2628,
+        4.28738
+      ]
+    },
+    "transform": [
+      [
+        0.81188679,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.82,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        0.766
+      ]
+    ],
+    "origin": [
+      0.0,
+      0.0,
+      1.8132
+    ],
+    "mag_pitch": -12.581,
+    "meshes": {
+      "lower": {
+        "vertices": 3364,
+        "triangles": 6276
+      },
+      "shell": {
+        "vertices": 8740,
+        "triangles": 16404
+      },
+      "slider": {
+        "vertices": 248,
+        "triangles": 472
+      },
+      "magazine": {
+        "vertices": 2628,
+        "triangles": 4960
+      }
+    }
+  }
+}

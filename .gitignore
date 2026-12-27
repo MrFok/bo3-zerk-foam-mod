@@ -1,0 +1,15 @@
+# Local build tools, venv, caches, scratch concepts, and reference media (keep PyCoD)
+.build/*
+!.build/PyCoD/
+
+# Generated logs & release archives
+build-logs/
+*.zip
+
+# Python / Blender temp artifacts
+__pycache__/
+*.py[cod]
+*.tmp
+*.blend1
+*.blend2
+optix7cache.db
