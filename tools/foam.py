@@ -58,10 +58,9 @@ def rifle(upgraded=False):
                  reloadAnim=WEAPON+'_reload', reloadEmptyAnim=WEAPON+'_reload_empty',
                  reloadTime=1.8, reloadEmptyTime=2.3, reloadAddTime=1.3, reloadEmptyAddTime=1.3,
                  raiseSoundPlayer='fd_spin', firstRaiseSoundPlayer='fd_spin')
-    attrs.update(zip(RANGES, (100, 101, 1000, 1001, 1500, 1501)))
-    damage = (175,) * len(DAMAGE) if upgraded else (85, 76, 65, 53, 47, 19)
-    attrs.update(zip(DAMAGE, damage))
     if upgraded:
+        attrs.update(zip(RANGES, (100, 101, 1000, 1001, 1500, 1501)))
+        attrs.update(dict.fromkeys(DAMAGE, 175))
         attrs.update(locHead=4,
                      adsTransInTime=0.18, adsTransOutTime=0.18, sprintOutTime=0.21,
                      adsZoom1_focalLength=30, adsZoom2_focalLength=30, adsZoom3_focalLength=30)
@@ -73,7 +72,10 @@ def rifle(upgraded=False):
                           stance+'ViewKickYawMin': -33, stance+'ViewKickYawMax': 24,
                           stance+'ViewKickMinMagnitude': 6 if stance == 'ads' else 12})
     else:
-        attrs.update(locHead=1.1, adsTransInTime=0.25, adsTransOutTime=0.25, sprintOutTime=0.3)
+        # At 40 units per meter, the Relay loses 10 damage every 6 m from 15 to 45 m.
+        attrs.update(zip(RANGES, (600, 840, 1080, 1320, 1560, 1800)))
+        attrs.update(zip(DAMAGE, (120, 110, 100, 90, 80, 70)))
+        attrs.update(locHead=3.5, adsTransInTime=0.25, adsTransOutTime=0.25, sprintOutTime=0.3)
     for key, cue in [('reloadSound','reload'),('reloadEmptySound','reload_empty'),('emptyFireSound','empty')]:
         attrs[key] = 'fd_' + cue
         attrs[key+'Player'] = 'fd_'+cue+'_plr'

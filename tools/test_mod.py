@@ -89,10 +89,11 @@ class TestMod(unittest.TestCase):
             fields = dict(re.findall(r'"(\w+)" "([^"]*)"', body))
             self.assertEqual(fields['displayName'], 'Revolter 99' if upgraded else 'Zerk Relay-24')
             self.assertEqual(fields['clipSize'], '99' if upgraded else '24')
-            self.assertEqual([int(fields[k]) for k in foam.RANGES], [100,101,1000,1001,1500,1501])
+            self.assertEqual([int(fields[k]) for k in foam.RANGES],
+                             [100,101,1000,1001,1500,1501] if upgraded else [600,840,1080,1320,1560,1800])
             self.assertEqual([int(fields[k]) for k in foam.DAMAGE],
-                             [175]*6 if upgraded else [85,76,65,53,47,19])
-            self.assertEqual(float(fields['locHead']), 4 if upgraded else 1.1)
+                             [175]*6 if upgraded else [120,110,100,90,80,70])
+            self.assertEqual(float(fields['locHead']), 4 if upgraded else 3.5)
             self.assertEqual(float(fields['fireTime']), 0.1)
             self.assertEqual(fields['ammoCountClipRelative'], '1')
             reserves = [int(fields[k])*int(fields['clipSize']) for k in ('startAmmo','maxAmmo')]
@@ -104,6 +105,15 @@ class TestMod(unittest.TestCase):
         self.assertEqual(fields['adsTransInTime'], '0.18')
         self.assertEqual(fields['adsViewKickPitchMax'], '33')
         self.assertEqual(fields['adsZoom1_focalLength'], '30')
+
+    def test_balance_chart_matches_rifle_settings(self):
+        html = (ROOT/'docs/balance.html').read_text(encoding='utf-8')
+        rows, _ = json.JSONDecoder().raw_decode(html.split('const guns =', 1)[1].lstrip())
+        chart = {row[0]: row[1:5] for row in rows}
+        for weapon in (foam.rifle(), foam.rifle(upgraded=True)):
+            points = [[weapon[r], weapon[d]] for r, d in zip(foam.RANGES, foam.DAMAGE)]
+            self.assertEqual(chart[weapon['displayName']], [
+                weapon['clipSize'], float(weapon['fireTime'])*1000, weapon['locHead'], points])
 
     def test_dock_only_primes_on_empty(self):
         def samples(path):

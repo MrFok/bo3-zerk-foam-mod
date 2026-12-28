@@ -16,15 +16,15 @@ Open [the interactive damage comparison](docs/balance.html) locally to compare b
 | Magazine | 24 | 99 |
 | Starting / maximum reserve | 120 / 240 | 396 / 396 |
 | Rate | 600 RPM | 600 RPM |
-| Damage at 100 / 101 units | 85 / 76 | 175 / 175 |
-| Damage at 1000 / 1001 units | 65 / 53 | 175 / 175 |
-| Damage at 1500 / 1501 units | 47 / 19 | 175 / 175 |
-| Head multiplier | 1.1× | 4× |
+| Body damage through 15 m | 120 | 175 |
+| Body damage at 30 m | 95 | 175 |
+| Body damage from 45 m onward | 70 | 175 |
+| Head multiplier | 3.5× | 4× |
 | ADS in and out | 250 ms | 180 ms |
 | Sprint out | 300 ms | 210 ms |
 | Tactical / empty reload | 1.8 / 2.3 s | 1.8 / 2.3 s |
 
-Revolter 99 reduces the pitch and yaw limits for camera recoil by 40%. Revolter carries four spare drums and deals 700 damage on a headshot before other modifiers. The visible darts are static.
+Relay damage falls linearly from 15 to 45 m. Headshots deal 420 damage up close and 245 at long range before other modifiers. Revolter 99 deals 700 headshot damage at every range, carries four spare drums and reduces camera recoil limits by 40%. The visible darts are static.
 
 ## First playable test
 
