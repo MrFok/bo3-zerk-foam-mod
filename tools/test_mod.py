@@ -109,6 +109,30 @@ class TestMod(unittest.TestCase):
                 build.stage(root,data)
             self.assertEqual(edited.read_text(),'keep')
 
+    def test_plush_zombies(self):
+        hook = '#namespace zm_ffotd;\r\nfunction main_start() {}\r\nfunction main_end() {}'
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            foam.write(root/'share/raw'/build.SCRIPT,SCRIPT)
+            foam.write(root/'share/raw'/build.CLIENT,hook)
+            foam.write(root/'source_data/smg_standard.gdt',BASE)
+            data = build.plan(root,zombie='fd_teddy')
+        zone = data[build.MOD/'zone_source/zm_mod.zone'].decode().splitlines()
+        server,client = (data[build.MOD/name].decode() for name in (build.SCRIPT,build.CLIENT))
+        self.assertIn('SetModel( "fd_teddy" )',server)
+        self.assertNotIn('fd_test',server+client)
+        self.assertIn('xmodel,fd_teddy',zone)
+        for effect in (*build.STUFFING,*build.BLOOD):
+            self.assertIn('fx,'+effect,zone)
+        for effect in build.BLOOD:
+            content = data[build.MOD/'fx'/(effect+'.efx')]
+            self.assertTrue(content.startswith(b'iwfx 3'))
+            self.assertEqual(content.count(b'{'),content.count(b'}'))
+        for script in (server,client):
+            self.assertEqual(script.count('function fd_stuff_effects('),1)
+        with self.assertRaises(ValueError):
+            build.client_script(hook.replace('{}','{ hotfix(); }',1))
+
     def test_separate_install_updates_preserve_edits(self):
         with tempfile.TemporaryDirectory() as temp:
             game = Path(temp)

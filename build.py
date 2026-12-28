@@ -14,7 +14,12 @@ DEFAULT = Path(os.getenv('ProgramFiles(x86)', 'C:/Program Files (x86)')) / 'Stea
 MOD = Path('mods/fd_relay')
 MANIFEST = MOD / 'fd-sources.json'
 GDT = Path('source_data/fd_relay.gdt')
+SWAP_TEST = 'fd_swap_test'
+TEDDY = 'fd_teddy'
 SCRIPT = Path('scripts/zm/gametypes/_clientids.gsc')
+CLIENT = Path('scripts/zm/_zm_ffotd.csc')
+STUFFING = ('fd/fx_stuffing_burst', 'fd/fx_stuffing_puff')
+BLOOD = dict(line.split() for line in (ROOT/'tools/blood.txt').read_text().splitlines()[1:])
 
 
 def combine_gdt(stock, custom):
@@ -37,16 +42,49 @@ def combine_gdt(stock, custom):
     return custom[:child.start()]+'"fd_relay18" ( "bulletweapon.gdf" )\n\t{\n'+data+'\t}'+custom[child.end():]
 
 
-def add_starting_rifle(source):
+def swap_test_gdt(stock):
+    """Stand-in for a plushie: the stock zombie body under our own name, painted with the Relay material."""
+    body = re.search(r'"c_zom_der_zombie_body1" \( "xmodel\.gdf" \)\s*\{([^{}]*)\}', stock)
+    if not body or body[1].count('"skinOverride" ""') != 1:
+        raise ValueError('Cannot find the stock zombie body')
+    parts = ('body1', 'body1_chest', 'gear_mp40pouch')
+    paint = ''.join(rf'mtl_c_zom_der_zombie_{part} fd_relay18\r\n' for part in parts)
+    # The stock gore flag would move the model into the English-only zone.
+    data = body[1].replace('"skinOverride" ""', f'"skinOverride" "{paint}"').replace('"japaneseUnsafe" "1"', '"japaneseUnsafe" "0"')
+    return f'{{\n\t"{SWAP_TEST}" ( "xmodel.gdf" )\n\t{{{data}}}\n}}\n'
+
+
+def add_starting_rifle(source, test=None, zombie=None):
     anchor = re.compile(r'(?m)^([ \t]*)callback::on_connect\(\s*&on_player_connect\s*\);[ \t]*$')
     if (len(anchor.findall(source)) != 1 or '#namespace clientids;' not in source
             or 'function __init__()' not in source or 'fd_first_spawn' in source):
         raise ValueError('Unrecognized Zombies client registration. Original files unchanged.')
-    source = anchor.sub(r'\g<0>\n\1callback::on_spawned( &fd_first_spawn );', source)
-    return '#using scripts\\zm\\_zm_weapons;\n'+source+'\n'+(ROOT/'tools/register.gsc').read_text()
+    hooks = ['fd_first_spawn'] + ['fd_test_spawned']*bool(test)
+    calls = [f'callback::on_spawned( &{h} );' for h in hooks] + ['fd_zombies_init();']*bool(zombie)
+    source = anchor.sub(r'\g<0>'+''.join(rf'\n\1{c}' for c in calls), source)
+    extra = (ROOT/'tools/testmode.gsc').read_text().replace('FD_TEST_MODE', test) if test else ''
+    using = '#using scripts\\zm\\_zm_weapons;\n'
+    if test:
+        using += '#using scripts\\shared\\ai\\systems\\gib;\n'
+    if zombie:
+        using += '#using scripts\\shared\\spawner_shared;\n'
+        assets = [('model', zombie)] + [('fx', fx) for fx in STUFFING]
+        precache = ''.join(f'#precache( "{kind}", "{name}" );\n' for kind, name in assets)
+        source = source.replace('#namespace clientids;', precache+'\n#namespace clientids;')
+        extra += (ROOT/'tools/zombies.gsc').read_text().replace('FD_ZOMBIE_MODEL', zombie)
+        extra += (ROOT/'tools/stuffing.gsc').read_text()
+    return using+source+'\n'+(ROOT/'tools/register.gsc').read_text()+extra
 
 
-def plan(tools):
+def client_script(stock, test=None):
+    """The stock client hook is empty. Refuse to replace one that is not."""
+    if re.sub(r'\s', '', stock) != '#namespacezm_ffotd;functionmain_start(){}functionmain_end(){}':
+        raise ValueError(f'{CLIENT} is no longer empty. Merge tools/client.csc by hand.')
+    names = ['client.csc', 'stuffing.gsc'] + ['testmode.csc']*bool(test)
+    return ''.join((ROOT/'tools'/name).read_text() for name in names)
+
+
+def plan(tools, test=None, zombie=None):
     from PIL import Image
     base = tools/'source_data/smg_standard.gdt'
     script = tools/'share/raw'/SCRIPT
@@ -56,6 +94,9 @@ def plan(tools):
     for name in ('view.XMODEL_BIN','world.XMODEL_BIN','c.tga','g.tga','s.tga','n.tga'):
         file = 'fd_relay18_'+name
         data[Path('model_export/fd')/file] = (ROOT/'rifle'/file).read_bytes()
+    if zombie == TEDDY:
+        for name in ('.XMODEL_BIN','_c.tga','_g.tga','_s.tga','_n.tga'):
+            data[Path('model_export/fd')/(TEDDY+name)] = (ROOT/'plush'/(TEDDY+name)).read_bytes()
     for asset in list(data):
         if asset.suffix == '.tga':
             out = io.BytesIO()
@@ -64,7 +105,18 @@ def plan(tools):
             data[asset.with_suffix('.tif')] = out.getvalue()
     data[GDT] = data[GDT].replace(b'.tga"', b'.tif"')
     data[GDT] = combine_gdt(base.read_text(encoding='utf-8-sig'), data[GDT].decode()).encode()
-    data[MOD/SCRIPT] = add_starting_rifle(script.read_text(encoding='utf-8-sig')).encode()
+    data[MOD/SCRIPT] = add_starting_rifle(script.read_text(encoding='utf-8-sig'), test, zombie).encode()
+    if zombie:
+        zone = MOD/'zone_source/zm_mod.zone'
+        lines = data[zone].decode().splitlines() + [f'scriptparsetree,{CLIENT.as_posix()}', *('fx,'+fx for fx in (*STUFFING, *BLOOD)), 'xmodel,'+zombie, '']
+        stock = (tools/'share/raw'/CLIENT).read_text(encoding='utf-8-sig')
+        data[MOD/CLIENT] = client_script(stock, test).encode()
+        for name, kind in BLOOD.items():  # same name inside the mod, so stock guns puff stuffing too
+            data[MOD/'fx'/(name+'.efx')] = data[Path(f'share/raw/fx/fd/fx_stuffing_{kind}.efx')]
+        data[zone] = '\r\n'.join(lines).encode()
+    if zombie == SWAP_TEST:
+        stock = (tools/'model_export/t7_characters_zombie.gdt').read_text(encoding='utf-8-sig')
+        data[Path('source_data')/(SWAP_TEST+'.gdt')] = swap_test_gdt(stock).encode()
     return data
 
 
@@ -93,13 +145,15 @@ def verify_and_write(root,data,previous):
             target.write_bytes(content)
 
 
-def compile_mod(tools):
+def compile_mod(tools, zombie=None):
     env = dict(os.environ, TA_GAME_PATH=str(tools)+os.sep, TA_TOOLS_PATH=str(tools)+os.sep,
                TA_LOCAL_ASSET_CACHE=str(tools/'share/assetconvert')+os.sep)
     linker = tools/'bin/linker_modtools.exe'
     log = ROOT/'build-logs'
     log.mkdir(exist_ok=True)
-    def run(cmd, phase):
+    def run(cmd, phase, one_core=False):
+        if one_core:  # snd_convert.exe fails at random when it converts files in parallel
+            cmd = f'cmd /d /c start "" /b /wait /affinity 1 {subprocess.list2cmdline(map(str,cmd))}'
         result = subprocess.run(cmd, cwd=tools, env=env, capture_output=True)
         output = result.stdout + b'\n' + result.stderr
         (log/(phase+'.log')).write_bytes(output)
@@ -111,20 +165,22 @@ def compile_mod(tools):
     for phase in ('core_mod','zm_mod'):
         file = tools/MOD/'zone'/(phase+'.ff')
         before = file.stat().st_mtime_ns if file.exists() else None
-        output = run([linker,'-language','english','-fs_game','fd_relay','-modsource',phase],phase)
+        output = run([linker,'-language','english','-fs_game','fd_relay','-modsource',phase],phase,one_core=True)
         cached = re.search(rf'Linking "{phase}" .*: unchanged\.\.\.done:', output)
         if not file.exists() or not file.stat().st_size or (file.stat().st_mtime_ns == before and not cached):
             raise RuntimeError(f'No fresh fastfile at {file}. Inspect {log}.')
-    verify_zone(tools/MOD)
+    verify_zone(tools/MOD, zombie)
 
 
-def verify_zone(mod):
+def verify_zone(mod, zombie=None):
     assets = (mod/'zone_source/all/assetlist/zm_mod.csv').read_text().splitlines()
     required = {'weapon,fd_relay18','xmodel,fd_relay18_view','xmodel,fd_relay18_world',
                 'xanim,vm_ap9_reload','xanim,vm_ap9_reload_empty',
                 'scriptparsetree,scripts/zm/gametypes/_clientids.gsc','impactsoundstable,fd_elite_impact'}
     required.update('image,fd_relay18_'+suffix for suffix in 'cgns')
     required.update('tracer,fd_'+kind for kind in ('elite','light','mega'))
+    if zombie:
+        required.update({'xmodel,'+zombie, f'scriptparsetree,{CLIENT.as_posix()}', *('fx,'+fx for fx in (*STUFFING, *BLOOD))})
     missing = required.difference(assets)
     if missing:
         raise RuntimeError('Missing linked assets: '+', '.join(sorted(missing)))
@@ -144,7 +200,12 @@ def main():
     parser.add_argument('--tools', type=Path)
     parser.add_argument('--game', type=Path,default=DEFAULT)
     parser.add_argument('--action',choices=['check','stage','link'],default='check')
+    parser.add_argument('--test',nargs='?',const='view',choices=['view','limbs','gore','show'],
+                        help='include tools/testmode.gsc; never release this build')
+    parser.add_argument('--zombie-model',type=str.lower,help=f'xmodel that replaces every normal zombie: {TEDDY}, or {SWAP_TEST} for a painted stand-in')
     args = parser.parse_args()
+    if args.zombie_model and not re.fullmatch(r'\w+', args.zombie_model):
+        parser.error('--zombie-model must be an xmodel name')
     game = args.game.resolve()
     roots = [args.tools.resolve()] if args.tools else [game,game.with_name(game.name+' 455130')]
     tools = next((r for r in roots if (r/'bin/linker_modtools.exe').is_file()),None)
@@ -152,7 +213,7 @@ def main():
         raise FileNotFoundError('Steam Mod Tools (455130) linker missing under '+', '.join(map(str,roots)))
     if not (tools/'gdtdb/gdtdb.exe').is_file():
         raise FileNotFoundError(tools/'gdtdb/gdtdb.exe')
-    data = plan(tools)
+    data = plan(tools, args.test, args.zombie_model)
     print(f'{len(data)} inputs ready under {tools}')
     if args.action == 'check':
         return
@@ -160,7 +221,7 @@ def main():
         raise FileNotFoundError(game/'BlackOps3.exe')
     stage(tools,data)
     if args.action == 'link':
-        compile_mod(tools)
+        compile_mod(tools, args.zombie_model)
         if game != tools:
             zone = tools/MOD/'zone'
             files = {p.relative_to(tools):p.read_bytes() for p in zone.rglob('*') if p.is_file()}

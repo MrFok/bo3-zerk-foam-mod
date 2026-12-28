@@ -9,3 +9,10 @@
 - Listen to actual BlastX and real blaster recordings when tuning sounds. Keep reference audio out of the game files and use original effects.
 - Set `NeverPlayTwice=no` on repeatable BO3 sounds. Treyarch's Sound Mod Docs describe a level or checkpoint lockout, so enabling it can silence subsequent shots and hits.
 - Stage source TGAs as TIFFs for Treyarch's image converter. Use `effectMap` for tracer images and `cosinePowerMap` for the weapon material's gloss input. Check the linked asset list and sound bank before calling a build successful.
+- Get plush zombies and stuffing right on Shadows of Evil first. Other maps and co-op come later.
+- Pack an effect texture with its colour multiplied by alpha and use `effect_lit_emissive_blend` for stuffing. Plain `effect_lit_blend` turns pink under neon and reads as flesh.
+- Replace a stock effect by shipping a file with the same name under `mods/fd_relay/fx` and listing it as `fx,` in the zone. Add names to `tools/blood.txt`.
+- Keep custom characters at four bones per vertex and use `lit_weapon`. The `lit` type drops the gloss and specular maps, and fur then looks like varnished wood.
+- Set `japaneseUnsafe` to 0 on copied stock models, or the linker moves them to the English-only zone.
+- Link on one core. `snd_convert.exe` fails at random when it runs in parallel.
+- Only one chat or person may build or run the game at a time: the Mod Tools folder and Steam are shared.

@@ -10,7 +10,8 @@
 
 - `rifle/` contains the original model generator, game meshes, four texture maps, brand artwork and rig metadata.
 - `bo3/` contains the mod definition, generated GDT, sound aliases, original WAVs and dart textures.
-- `tools/` contains the sound and effect generators, Zombies registration, renderer and tests.
+- `plush/` contains the teddy bear generator, its mesh, textures, previews and tests.
+- `tools/` contains the sound and effect generators, Zombies registration, plush zombie scripts, renderer, in-game test runner and tests.
 - `build.py` stages files into Treyarch's tools and deploys to `Call of Duty Black Ops III/mods/fd_relay`. The game, Steam tools and reference media are excluded from the source package.
 
 ## First playable test
@@ -42,6 +43,29 @@ The first command checks the tools and assembles inputs in memory. The second st
 The build reads `source_data/smg_standard.gdt` and `share/raw/scripts/zm/gametypes/_clientids.gsc` locally. It creates a new weapon and writes the script override inside `mods/fd_relay`. Separate manifests protect edited sources and game-side outputs on rebuild. Unload the mod to return to stock play.
 
 For a solo developer test the game launch arguments are `+set fs_game fd_relay +set developer 2 +set logfile 2 +set fd_trace 1 +devmap zm_zod`. Let the intro finish or skip it before checking the starting weapon. The optional developer trace watches magazine, reserve, firing and reload state while the rifle is equipped. Some builds omit the `[Relay]` developer prints from the console log. Test a reload with ammunition remaining and another after an uninterrupted 18-shot burst.
+
+## Plush zombies
+
+![Teddy bear](plush/teddy-front.png)
+
+```powershell
+python -I -B build.py --action link --zombie-model fd_teddy
+```
+
+This adds a teddy bear in place of every normal zombie and white stuffing in place of blood. Without `--zombie-model` the build is the rifle only.
+
+- `tools/zombies.gsc` swaps the model at spawn and blocks the stock damaged bodies, so limbs stay on. Zombies did not become crawlers after leg damage in tests.
+- `tools/client.csc` replaces the empty stock hook `_zm_ffotd.csc`. It removes loose body parts and puts stuffing in the limb-loss table.
+- `tools/blood.txt` lists the stock blood effects that the mod ships again under the same name. This also covers bullet hits from stock weapons. `tools/stuffing.py` generates the effects.
+- `plush/teddy.py` builds the bear without Blender. It reads the 78 stock bones from the installed Mod Tools and needs NumPy, SciPy, Numba and Pillow. Pass `--donor` if it cannot find them.
+
+Tested on Shadows of Evil, solo. Still stock: Margwa, Insanity Elemental, Parasite, ritual scenes, gore sounds and the red hurt screen. Other maps and co-op are untested.
+
+`--test view`, `limbs`, `gore` or `show` adds staged attacks for filming. Never release a test build. `tools/game.py run` starts BO3 through Steam in a small muted window, takes screenshots, stops at the first script error and restores the player's settings. It needs Pillow and pycaw.
+
+```powershell
+python -B tools/game.py run --game "<BO3 folder>" --work "<empty folder>" --mod fd_relay --click --every 0.5 --seconds 180
+```
 
 ## Shared dart system
 
@@ -76,6 +100,7 @@ The supplied assets are pre-generated. The build uses Pillow to stage RGB and RG
 ```powershell
 python -I -B tools/test_mod.py -v
 python -I -B rifle/test_rifle.py -v
+python -B plush/test_teddy.py -v
 python -I -B tools/check_reload.py
 ```
 

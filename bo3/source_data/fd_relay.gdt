@@ -1,4 +1,29 @@
 {
+	"fd_tuft_c" ( "image.gdf" )
+	{
+		"baseImage" "texture_assets\\fd\\fd_tuft.tga"
+		"semantic" "effectMap"
+		"imageType" "Texture"
+		"type" "image"
+		"compressionMethod" "compressed high color"
+		"coreSemantic" "sRGB3chAlpha"
+		"colorSRGB" "0"
+		"streamable" "0"
+		"premulAlpha" "1"
+		"clampU" "1"
+		"clampV" "1"
+	}
+	"fd_tuft" ( "material.gdf" )
+	{
+		"template" "material.template"
+		"materialCategory" "Effect"
+		"materialType" "effect_lit_emissive_blend"
+		"surfaceType" "<none>"
+		"scaleRGB" "1.2"
+		"textureAtlasColumnCount" "2"
+		"textureAtlasRowCount" "2"
+		"colorMap" "fd_tuft_c"
+	}
 	"fd_light_c" ( "image.gdf" )
 	{
 		"baseImage" "texture_assets\\fd\\fd_light.tga"
@@ -430,6 +455,88 @@
 		"surfaceSoundTable" "fd_mega_surface"
 		"entitySoundImpacts" "fd_mega_body"
 		"victimSoundImpacts" ""
+	}
+	"fd_teddy_c" ( "image.gdf" )
+	{
+		"baseImage" "model_export\\fd\\fd_teddy_c.tga"
+		"semantic" "diffuseMap"
+		"imageType" "Texture"
+		"type" "image"
+		"compressionMethod" "compressed high color"
+		"coreSemantic" "sRGB3chAlpha"
+		"colorSRGB" "0"
+		"streamable" "0"
+		"clampU" "1"
+		"clampV" "1"
+	}
+	"fd_teddy_g" ( "image.gdf" )
+	{
+		"baseImage" "model_export\\fd\\fd_teddy_g.tga"
+		"semantic" "glossMap"
+		"imageType" "Texture"
+		"type" "image"
+		"compressionMethod" "compressed"
+		"coreSemantic" "Linear1ch"
+		"colorSRGB" "0"
+		"streamable" "0"
+		"clampU" "1"
+		"clampV" "1"
+	}
+	"fd_teddy_n" ( "image.gdf" )
+	{
+		"baseImage" "model_export\\fd\\fd_teddy_n.tga"
+		"semantic" "normalMap"
+		"imageType" "Texture"
+		"type" "image"
+		"compressionMethod" "compressed"
+		"coreSemantic" "Normal"
+		"colorSRGB" "0"
+		"streamable" "0"
+		"clampU" "1"
+		"clampV" "1"
+	}
+	"fd_teddy_s" ( "image.gdf" )
+	{
+		"baseImage" "model_export\\fd\\fd_teddy_s.tga"
+		"semantic" "specularMap"
+		"imageType" "Texture"
+		"type" "image"
+		"compressionMethod" "compressed"
+		"coreSemantic" "sRGB3ch"
+		"colorSRGB" "0"
+		"streamable" "0"
+		"clampU" "1"
+		"clampV" "1"
+	}
+	"fd_teddy" ( "material.gdf" )
+	{
+		"template" "material.template"
+		"materialCategory" "Geometry"
+		"materialType" "lit_weapon"
+		"colorMap" "fd_teddy_c"
+		"cosinePowerMap" "fd_teddy_g"
+		"surfaceType" "cloth"
+		"normalMap" "fd_teddy_n"
+		"specColorMap" "fd_teddy_s"
+		"fixedGloss" "0"
+		"glossSurfaceType" "<custom>"
+		"glossRangeMin" "0"
+		"glossRangeMax" "13"
+		"colorTint" "1 1 1 1"
+	}
+	"fd_teddy" ( "xmodel.gdf" )
+	{
+		"filename" "fd\\fd_teddy.xmodel_bin"
+		"type" "animated"
+		"hitBoxModel" "xmodel_multiplayer\\multiPlayer_HitBoxModelChar.xmodel_bin"
+		"usage_zombie_body" "1"
+		"lodPresets" "custom"
+		"autogenMediumLod" "1"
+		"autogenMediumLodPercent" "50"
+		"autogenLowLod" "1"
+		"autogenLowLodPercent" "25"
+		"autogenLowestLod" "1"
+		"autogenLowestLodPercent" "12"
 	}
 	"fd_relay18_c" ( "image.gdf" )
 	{
