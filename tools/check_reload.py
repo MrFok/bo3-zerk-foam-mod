@@ -9,7 +9,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / '.build')]
 from PyCoD import xanim, xmodel
-from build import DEFAULT
+from build import DEFAULT, MODELS
 from tools.foam import rifle
 
 
@@ -43,17 +43,36 @@ def check(model, animation, duration, transfer, empty):
     stroke = [relative_pose(frame.parts[tracks[body]], frame.parts[tracks[bolt]])[0]
               for frame in animation.frames]
     travel = np.linalg.norm(np.array(stroke) - stroke[0], axis=1)
-    if (travel.max() > 1) != empty or travel[-1] > .1:
+    threshold = .1 if 'tag_ext_mag_animate' in bones else 1
+    if (travel.max() > threshold) != empty or travel[-1] > .1:
         raise ValueError('Unexpected charging handle movement')
+
+
+def check_arms(animation):
+    tracks = {p.name.lower(): i for i, p in enumerate(animation.parts)}
+    for side in ('le', 'ri'):
+        joints = [tracks['j_'+joint+'_'+side] for joint in ('shoulder','elbow','wrist')]
+        points = np.array([[frame.parts[j].offset for j in joints] for frame in animation.frames])
+        lengths = np.linalg.norm(np.diff(points,axis=1),axis=2)
+        np.testing.assert_allclose(lengths, np.broadcast_to(lengths[0],lengths.shape),atol=.001)
+        np.testing.assert_allclose(points[-1],points[0],atol=.001)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--tools', type=Path)
+    parser.add_argument('--model-dir',type=Path,default=MODELS)
     args = parser.parse_args()
     tools = args.tools or (DEFAULT if (DEFAULT/'xanim_export').exists()
                            else DEFAULT.with_name(DEFAULT.name + ' 455130'))
-    model = xmodel.Model.FromFile_Bin(str(ROOT/'rifle/fd_relay18_view.XMODEL_BIN'))
+    model = xmodel.Model.FromFile_Bin(str(args.model_dir/'fd_relay18_view.XMODEL_BIN'))
+    if any(mesh.name == 'spare' for mesh in model.meshes):
+        donor = xmodel.Model.FromFile_Bin(str(tools/'model_export/weapons_t7/ap9_gremlin/wpn_t7_smg_ap9_skeleton.XMODEL_BIN'))
+        parents = {b.name: donor.bones[b.parent].name for b in donor.bones}
+        spare = next(mesh for mesh in model.meshes if mesh.name=='spare')
+        bindings = {model.bones[v.weights[0][0]].name for v in spare.verts}
+        if bindings != {'tag_ext_mag_animate'} or parents['tag_ext_mag_animate'] != 'tag_weapon':
+            raise ValueError('Spare magazine must move independently of tag_clip')
     folder = tools/'xanim_export/t7_viewmodels/ap9'
     weapon = rifle()
     idle = xanim.Anim.FromFile_Bin(str(folder/'vm_ap9_idle.XANIM_BIN'))
@@ -62,12 +81,39 @@ if __name__ == '__main__':
     grip = [p.name.lower() for p in idle.parts].index('tag_weapon')
     delta = np.subtract(ads.frames[-1].parts[torso].offset, ads.frames[0].parts[torso].offset)
     eye = -delta - idle.frames[0].parts[grip].offset
-    geometry = json.loads((ROOT/'rifle/rig.json').read_text())['view']['geometry']
-    for mark in ('rear_aim', 'front_aim'):
-        np.testing.assert_allclose(geometry[mark][1:], eye[1:], atol=.002)
-    print(f'AP9 sight line matches both sights at Z={eye[2]:.3f}')
+    models = [model]
+    if args.model_dir.resolve() == MODELS:
+        from PIL import Image
+        models.append(xmodel.Model.FromFile_Bin(str(MODELS/'fd_relay18_upgraded_view.XMODEL_BIN')))
+        with Image.open(MODELS/'fd_relay18_c.tga') as atlas:
+            for current in models:
+                shell = next(mesh for mesh in current.meshes if mesh.name == 'shell')
+                points = []
+                for face in shell.faces:
+                    u, v = face.indices[0].uv
+                    r, g, b = atlas.getpixel((int(u*atlas.width), int(v*atlas.height)))
+                    if g > max(r,b):
+                        points.extend(shell.verts[c.vertex].offset for c in face.indices)
+                center = (np.min(points,axis=0)+np.max(points,axis=0))/2
+                np.testing.assert_allclose(center[1:], eye[1:], atol=.01)
+                mag = next(mesh for mesh in current.meshes if mesh.name == 'magazine')
+                if not all(current.bones[v.weights[0][0]].name == 'tag_clip' for v in mag.verts):
+                    raise ValueError('Detached magazine geometry')
+    else:
+        geometry = json.loads((args.model_dir/'rig.json').read_text())['view']['geometry']
+        for mark in ('rear_aim', 'front_aim'):
+            np.testing.assert_allclose(geometry[mark][1:], eye[1:], atol=.002)
+    print(f'AP9 sight line matches optics at Z={eye[2]:.3f}')
     for action in ('reload', 'reloadEmpty'):
-        path = folder/(weapon[action+'Anim']+'.XANIM_BIN')
+        if args.model_dir.resolve() in (ROOT/'rifle', MODELS) or args.model_dir.name == 'stock':
+            path = folder/(weapon[action+'Anim'].replace('fd_relay18_', 'vm_ap9_')+'.XANIM_BIN')
+        else:
+            suffix = '_empty' if action == 'reloadEmpty' else ''
+            path = args.model_dir/('fd04_reload'+suffix+'.XANIM_BIN')
         print(path.stem, end=' ')
-        check(model, xanim.Anim.FromFile_Bin(str(path)), weapon[action+'Time'],
-              weapon[action+'AddTime'], action == 'reloadEmpty')
+        animation = xanim.Anim.FromFile_Bin(str(path))
+        if path.name.startswith('fd04_'):
+            check_arms(animation)
+        for current in models:
+            check(current, animation, weapon[action+'Time'],
+                  weapon[action+'AddTime'], action == 'reloadEmpty')

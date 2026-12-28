@@ -7,6 +7,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -14,13 +15,14 @@ DEFAULT = Path(os.getenv('ProgramFiles(x86)', 'C:/Program Files (x86)')) / 'Stea
 MOD = Path('mods/fd_relay')
 MANIFEST = MOD / 'fd-sources.json'
 GDT = Path('source_data/fd_relay.gdt')
+MODELS = ROOT/'rifle/relay24'
 SCRIPT = Path('scripts/zm/gametypes/_clientids.gsc')
 
 
 def combine_gdt(stock, custom):
     base = re.search(r'"smg_standard_mp"\s*\(\s*"bulletweapon.gdf"\s*\)\s*\{([^{}]*)\}',stock)
-    child = re.search(r'"fd_relay18"\s*\[\s*"smg_standard_mp"\s*\]\s*\{([^{}]*)\}',custom)
-    if not base or not child:
+    child = re.compile(r'"(fd_relay18(?:_upgraded)?)"\s*\[\s*"smg_standard_mp"\s*\]\s*\{([^{}]*)\}')
+    if not base or sorted(m[1] for m in child.finditer(custom)) != ['fd_relay18', 'fd_relay18_upgraded']:
         raise ValueError('Cannot match the AP9 template and Relay weapon')
     key_value = re.compile(r'^\s*"(\w+)"\s+("(?:\\.|[^"\\])*")\s*$', re.M)
     values = dict(key_value.findall(base[1]))
@@ -29,12 +31,13 @@ def combine_gdt(stock, custom):
     for key in values:
         if key.startswith('acv_') or key in ('camo','cacAttachmentsXCam','weaponIconXCam'):
             values[key] = '""'
-    overrides = dict(key_value.findall(child[1]))
     if not all(k in values for k in ('gunModel','tracerType','fireSoundPlayer','clipSize')):
         raise ValueError('Incomplete stock weapon data')
-    values.update(overrides)
-    data = ''.join(f'\t\t"{k}" {v}\n' for k,v in values.items())
-    return custom[:child.start()]+'"fd_relay18" ( "bulletweapon.gdf" )\n\t{\n'+data+'\t}'+custom[child.end():]
+    def expand(match):
+        attrs = {**values, **dict(key_value.findall(match[2]))}
+        data = ''.join(f'\t\t"{k}" {v}\n' for k,v in attrs.items())
+        return f'"{match[1]}" ( "bulletweapon.gdf" )\n\t{{\n{data}\t}}'
+    return child.sub(expand, custom)
 
 
 def add_starting_rifle(source):
@@ -46,7 +49,7 @@ def add_starting_rifle(source):
     return '#using scripts\\zm\\_zm_weapons;\n'+source+'\n'+(ROOT/'tools/register.gsc').read_text()
 
 
-def plan(tools):
+def plan(tools, model_dir=MODELS):
     from PIL import Image
     base = tools/'source_data/smg_standard.gdt'
     script = tools/'share/raw'/SCRIPT
@@ -55,7 +58,10 @@ def plan(tools):
     data = {p.relative_to(ROOT/'bo3'):p.read_bytes() for p in (ROOT/'bo3').rglob('*') if p.is_file()}
     for name in ('view.XMODEL_BIN','world.XMODEL_BIN','c.tga','g.tga','s.tga','n.tga'):
         file = 'fd_relay18_'+name
-        data[Path('model_export/fd')/file] = (ROOT/'rifle'/file).read_bytes()
+        data[Path('model_export/fd')/file] = (model_dir/file).read_bytes()
+    for kind in ('view','world'):
+        file = f'fd_relay18_upgraded_{kind}.XMODEL_BIN'
+        data[Path('model_export/fd')/file] = (MODELS/file).read_bytes()
     for asset in list(data):
         if asset.suffix == '.tga':
             out = io.BytesIO()
@@ -71,8 +77,8 @@ def plan(tools):
 def stage(root, data, manifest_path=MANIFEST):
     manifest = root/manifest_path
     old = json.loads(manifest.read_text()) if manifest.is_file() else {}
-    if (root/MOD).exists() and not manifest.is_file():
-        raise FileExistsError(f'Preserving untracked mod directory {root/MOD}')
+    if manifest.parent.exists() and not manifest.is_file():
+        raise FileExistsError(f'Preserving untracked mod directory {manifest.parent}')
     verify_and_write(root,data,old)
     manifest.write_text(json.dumps({p.as_posix():hashlib.sha256(v).hexdigest() for p,v in data.items()}, indent=2))
 
@@ -93,7 +99,60 @@ def verify_and_write(root,data,previous):
             target.write_bytes(content)
 
 
-def compile_mod(tools):
+def preview_model(content):
+    sys.path.insert(0, str(ROOT/'.build'))
+    from PyCoD import xmodel
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder)/'preview.XMODEL_BIN'
+        path.write_bytes(content)
+        model = xmodel.Model.FromFile_Bin(str(path))
+        if model.materials[0].name == 'fd_relay04':
+            return content
+        model.materials[0].name = 'fd_relay04'
+        model.WriteFile_Bin(str(path), version=6)
+        return path.read_bytes()
+
+
+def preview_plan(data,finish='stock'):
+    preview = {}
+    for path,content in data.items():
+        if path == GDT:
+            start = content.index(b'"fd_relay18_c" ( "image.gdf" )')
+            content = b'{\n' + content[start:]
+        elif path.parts[0] not in ('mods','model_export') and path.name != 'fd_relay.csv':
+            continue
+        elif path.parts[0] == 'model_export' and not path.name.startswith('fd_relay18'):
+            continue
+        if path.suffix == '.XMODEL_BIN':
+            content = preview_model(content)
+        elif path.suffix != '.tif':
+            content = content.replace(b'fd_relay18',b'fd_relay04').replace(b'"fd_relay"',b'"fd_relay04"').replace(b'fd_relay.csv',b'fd_relay04.csv')
+        target = re.sub(r'fd_relay(?:18)?','fd_relay04',path.as_posix())
+        preview[Path(target)] = content
+    folder = ROOT/'studio/out/zerk_galil/game'/finish
+    gdt = Path('source_data/fd_relay04.gdt')
+    aliases = Path('share/raw/sound/aliases/fd_relay04.csv')
+    preview[gdt] = preview[gdt].replace(b'fd_relay04_reload', b'fd04_reload')
+    for action in ('reload','reload_empty'):
+        name = 'fd04_'+action+'.wav'
+        preview[Path('sound_assets/fd')/name] = (
+            (ROOT/'bo3/sound_assets/fd'/(action+'.wav')) if finish == 'stock' else folder/name
+        ).read_bytes()
+        preview[aliases] = preview[aliases].replace(('fd\\'+action+'.wav').encode(),('fd\\'+name).encode())
+    if finish != 'stock':
+        workshop=Path('mods/fd_relay04/zone/workshop.json')
+        metadata=json.loads(preview[workshop])
+        metadata['Description']+=' Adapted motion from FPS AK-74m animations by Cransh, CC BY 4.0 https://sketchfab.com/3d-models/fps-ak-74m-animations-94be8385c402474cacd39bc096c6ca14 https://creativecommons.org/licenses/by/4.0/'
+        preview[workshop]=json.dumps(metadata,indent=2).encode()
+        for action in ('reload_empty','reload'):
+            filename = 'fd04_'+action+'.XANIM_BIN'
+            source = rf't7_viewmodels\\ap9\\vm_ap9_{action}.XANIM_BIN'
+            preview[gdt] = preview[gdt].replace(source.encode(), rf'fd04\\{filename}'.encode())
+            preview[Path('xanim_export/fd04')/filename] = (folder/filename).read_bytes()
+    return preview
+
+
+def compile_mod(tools,mod=MOD,finish='stock'):
     env = dict(os.environ, TA_GAME_PATH=str(tools)+os.sep, TA_TOOLS_PATH=str(tools)+os.sep,
                TA_LOCAL_ASSET_CACHE=str(tools/'share/assetconvert')+os.sep)
     linker = tools/'bin/linker_modtools.exe'
@@ -109,22 +168,26 @@ def compile_mod(tools):
         return output.decode(errors='replace')
     run([tools/'gdtdb/gdtdb.exe','/update'],'gdtdb')
     for phase in ('core_mod','zm_mod'):
-        file = tools/MOD/'zone'/(phase+'.ff')
+        file = tools/mod/'zone'/(phase+'.ff')
         before = file.stat().st_mtime_ns if file.exists() else None
-        output = run([linker,'-language','english','-fs_game','fd_relay','-modsource',phase],phase)
+        output = run([linker,'-language','english','-fs_game',mod.name,'-modsource',phase],phase)
         cached = re.search(rf'Linking "{phase}" .*: unchanged\.\.\.done:', output)
         if not file.exists() or not file.stat().st_size or (file.stat().st_mtime_ns == before and not cached):
             raise RuntimeError(f'No fresh fastfile at {file}. Inspect {log}.')
-    verify_zone(tools/MOD)
+    verify_zone(tools/mod,finish)
 
 
-def verify_zone(mod):
+def verify_zone(mod,finish='stock'):
     assets = (mod/'zone_source/all/assetlist/zm_mod.csv').read_text().splitlines()
     required = {'weapon,fd_relay18','xmodel,fd_relay18_view','xmodel,fd_relay18_world',
-                'xanim,vm_ap9_reload','xanim,vm_ap9_reload_empty',
+                'weapon,fd_relay18_upgraded','xmodel,fd_relay18_upgraded_view','xmodel,fd_relay18_upgraded_world',
+                'xanim,fd_relay18_reload','xanim,fd_relay18_reload_empty',
                 'scriptparsetree,scripts/zm/gametypes/_clientids.gsc','impactsoundstable,fd_elite_impact'}
     required.update('image,fd_relay18_'+suffix for suffix in 'cgns')
     required.update('tracer,fd_'+kind for kind in ('elite','light','mega'))
+    if mod.name == 'fd_relay04':
+        required = {asset.replace('fd_relay18','fd_relay04') for asset in required}
+        required = {asset.replace('fd_relay04_reload','fd04_reload') for asset in required}
     missing = required.difference(assets)
     if missing:
         raise RuntimeError('Missing linked assets: '+', '.join(sorted(missing)))
@@ -142,6 +205,8 @@ def verify_zone(mod):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--tools', type=Path)
+    parser.add_argument('--finish',choices=['stock','slide','door','heel','button'],default='stock')
+    parser.add_argument('--preview04',action='store_true',help='Build alongside the existing Relay mod and its shared dart effects')
     parser.add_argument('--game', type=Path,default=DEFAULT)
     parser.add_argument('--action',choices=['check','stage','link'],default='check')
     args = parser.parse_args()
@@ -152,20 +217,25 @@ def main():
         raise FileNotFoundError('Steam Mod Tools (455130) linker missing under '+', '.join(map(str,roots)))
     if not (tools/'gdtdb/gdtdb.exe').is_file():
         raise FileNotFoundError(tools/'gdtdb/gdtdb.exe')
-    data = plan(tools)
+    model_dir = ROOT/'studio/out/zerk_galil/game'/args.finish if args.preview04 and args.finish != 'stock' else MODELS
+    data = plan(tools, model_dir)
+    mod = MOD
+    if args.preview04:
+        mod = Path('mods/fd_relay04')
+        data = preview_plan(data,args.finish)
     print(f'{len(data)} inputs ready under {tools}')
     if args.action == 'check':
         return
     if args.action == 'link' and not (game/'BlackOps3.exe').is_file():
         raise FileNotFoundError(game/'BlackOps3.exe')
-    stage(tools,data)
+    stage(tools,data,mod/MANIFEST.name)
     if args.action == 'link':
-        compile_mod(tools)
+        compile_mod(tools,mod,args.finish)
         if game != tools:
-            zone = tools/MOD/'zone'
+            zone = tools/mod/'zone'
             files = {p.relative_to(tools):p.read_bytes() for p in zone.rglob('*') if p.is_file()}
-            stage(game,files,MOD/'fd-installed.json')
-        print('Linked both zones. Select fd_relay in the Mods menu.')
+            stage(game,files,mod/'fd-installed.json')
+        print(f'Linked both zones. Select {mod.name} in the Mods menu.')
 
 
 if __name__ == '__main__':

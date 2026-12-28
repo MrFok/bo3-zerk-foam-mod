@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Relay-24 and Revolter 99 · BO3 Zombies damage</title>
+<style>
+:root{color-scheme:light dark;--ink:var(--foreground,light-dark(#182432,#eef3fb));--rule:var(--border,light-dark(#d7dfe8,#364250));--sub:var(--muted-foreground,light-dark(#506071,#a7b6c9))}
+*{box-sizing:border-box}body{margin:0 auto;max-width:930px;color:var(--ink);font:14px/1.4 var(--font-sans,system-ui,sans-serif);font-variant-numeric:tabular-nums}
+header,.control,.radio{display:flex;align-items:center;gap:10px}header{justify-content:space-between;flex-wrap:wrap}h2{margin:0;font-size:17px;letter-spacing:-.03em}button{font:inherit;font-size:13px;color:inherit;cursor:pointer;background:transparent;border:1px solid var(--rule);border-radius:6px;padding:5px 12px}button[aria-pressed=true]{color:var(--background,Canvas);background:var(--ink);border-color:var(--ink)}
+.radio{gap:5px}svg{width:100%;height:262px;display:block;touch-action:pan-y}svg text{fill:var(--sub);font-size:11px;font-family:inherit}.control{margin:4px 0 10px}input{min-width:0;flex:1;accent-color:light-dark(#135bdc,#73b4ff)}output{font-weight:700;min-width:55px;text-align:right}table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:6px 4px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--rule)}th{font-weight:500;color:var(--sub);font-size:12px}td:first-child,th:first-child{text-align:left;padding-left:0}i{display:inline-block;width:19px;vertical-align:middle;margin-right:8px;border-top:3px solid}tr:nth-last-child(-n+2) td{font-weight:700}p{color:var(--sub);font-size:12px;margin:10px 0 0}a{color:inherit} @media(max-width:500px){td,th{font-size:11px;padding:6px 2px}i{width:12px;margin-right:4px}td:nth-child(3),th:nth-child(3){display:none}h2{font-size:15px}}
+</style>
+</head>
+<body>
+<header><h2>Damage per hit · BO3 Zombies</h2><div class="radio"><button aria-pressed="true">Body</button><button aria-pressed="false">Head</button></div></header>
+<svg role="img" aria-label="Damage versus distance in meters. Select a distance to read exact values in the table."></svg>
+<label class="control">Distance <input type="range" min="0" max="60" value="10" step="0.1"><output></output></label>
+<table><thead><tr><th>Weapon</th><th>Mag</th><th>RPM</th><th>Head</th><th>Hit</th><th>Burst DPS</th></tr></thead><tbody></tbody></table>
+<p>Modeled from configured damage points, with linear interpolation and approximately 40 game units per meter. Burst DPS excludes reloads. Head values apply the raw multiplier before any additional game rules.</p>
+<p>Sources · <a href="https://docs.google.com/spreadsheets/d/1k7jVpX782zoAIDGqj61l1Yw5qoPf1QVHpM01mwa-tTI/edit">Marvel4, Raw Weapons</a> (base Zombies rifles) and the two Relay weapon definitions.</p>
+<script>
+const guns = [
+  ["Man-O-War",30,116,3,[[1500,210],[1501,100]],"#A078CE"],
+  ["ICR-1",30,100,5.25,[[1000,150],[2001,100]],"#009D87"],
+  ["KN-44",30,96,4,[[700,120],[2001,70]],"#BF9227"],
+  ["HVK-30",30,83,3.5,[[1000,110],[2001,60]],"#8B96A9"],
+  ["Zerk Relay-24",24,100,1.1,[[100,85],[101,76],[1000,65],[1001,53],[1500,47],[1501,19]],"light-dark(#155BE8,#62A4FF)"],
+  ["Revolter 99",99,100,1.1,[[100,170],[101,152],[1000,130],[1001,106],[1500,94],[1501,38]],"light-dark(#D75210,#FF853B)"]
+]
+const svg=document.querySelector('svg'), range=document.querySelector('input'), buttons=[...document.querySelectorAll('button')]
+let head=false
+function damage(points,d){
+  const i=points.findIndex(([x])=>x>=d)
+  if(i<0)return points.at(-1)[1]
+  if(!i)return points[0][1]
+  const [x,y]=points[i-1], [a,b]=points[i]
+  return y+(b-y)*(d-x)/(a-x)
+}
+function draw(){
+  const w=svg.clientWidth, step=head?200:50, distance=+range.value
+  const x=m=>34+m*(w-56)/60, y=v=>235-v*212/(step*(head?4:4.5))
+  let parts=[],dots=[],rows=[]
+  for(let i=0;i<=4;i++){
+    let yy=y(i*step)
+    parts.push('<path stroke="var(--rule)" d="M34 '+yy+' H'+(w-22)+'"/><text x="27" y="'+(yy+4)+'" text-anchor="end">'+(i*step)+'</text>')
+  }
+  for(let m=0;m<=60;m+=10)parts.push('<text x="'+x(m)+'" y="253" text-anchor="middle">'+m+' m</text>')
+  parts.push('<path d="M'+x(distance)+' 12 V235" stroke="var(--sub)" stroke-dasharray="3,4"/>')
+  guns.forEach(([name,mag,ms,mult,pts,color],i)=>{
+    const k=head?mult:1, val=damage(pts,distance*40)*k
+    const line=[[0,pts[0][1]],...pts,[2400,pts.at(-1)[1]]].map(([u,v])=>x(u/40)+','+y(v*k)).join(' ')
+    parts.push('<polyline points="'+line+'" fill="none" style="stroke:'+color+'" stroke-width="'+(i>3?3.5:2.2)+'" stroke-linejoin="round"/>')
+    dots.push('<circle cx="'+x(distance)+'" cy="'+y(val)+'" r="4" style="fill:'+color+';stroke:var(--background,Canvas)" stroke-width="1.5"/>')
+    rows.push('<tr><td><i style="border-color:'+color+'"></i>'+name+'</td><td>'+mag+'</td><td>'+Math.round(60000/ms)+'</td><td>'+mult+'×</td><td>'+Number(val.toFixed(1))+'</td><td>'+Math.round(val*1000/ms)+'</td></tr>')
+  })
+  document.querySelector('output').textContent=distance+' m'
+  document.querySelector('tbody').innerHTML=rows.join('')
+  svg.innerHTML=parts.concat(dots).join('')
+}
+buttons.forEach((b,i)=>b.onclick=()=>{head=!!i;buttons.forEach(btn=>btn.setAttribute('aria-pressed',btn===b));draw()})
+range.oninput=draw
+svg.onpointermove=svg.onpointerdown=e=>{if(e.type==='pointermove'&&e.pointerType==='touch'&&!e.buttons)return;range.value=(e.clientX-svg.getBoundingClientRect().left-34)*60/(svg.clientWidth-56);draw()}
+new ResizeObserver(draw).observe(svg)
+draw()
+</script>
+</body></html>

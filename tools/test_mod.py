@@ -40,28 +40,77 @@ function on_player_connect() {}
 
 
 class TestMod(unittest.TestCase):
+    def test_preview_uses_installed_hand_tracks(self):
+        aliases = Path('share/raw/sound/aliases/fd_relay.csv')
+        data = {build.GDT: build.combine_gdt(BASE,(foam.BO3/build.GDT).read_text()).encode(),
+                aliases: (foam.BO3/aliases).read_bytes()}
+        result = build.preview_plan(data)
+        gdt = result[Path('source_data/fd_relay04.gdt')]
+        self.assertFalse(any(path.suffix.lower()=='.xanim_bin' for path in result))
+        for key,action in [('reloadAnim','reload'),('reloadEmptyAnim','reload_empty')]:
+            self.assertIn(f'"{key}" "fd04_{action}"'.encode(),gdt)
+            self.assertIn(rf'"filename" "t7_viewmodels\\ap9\\vm_ap9_{action}.XANIM_BIN"'.encode(),gdt)
+            self.assertNotIn(b'fly_ap9_',gdt)
+            self.assertIn(Path('sound_assets/fd')/f'fd04_{action}.wav',result)
+
     def test_rifle_data(self):
         custom = (foam.BO3/build.GDT).read_text()
         combined = build.combine_gdt(BASE,custom)
         self.assertNotIn('smg_standard_mp',combined)
-        rifle = combined.split('"fd_relay18" ( "bulletweapon.gdf" )')[1]
+        rifle = combined.split('"fd_relay18" ( "bulletweapon.gdf" )')[1].split('}')[0]
         fields = re.findall(r'"(\w+)" "([^"]*)"',rifle)
         w = dict(fields)
         self.assertEqual(len(w),len(fields))
         self.assertEqual(w['ammoCountClipRelative'],'1')
-        self.assertEqual((w['clipSize'],w['fireTime'],w['fireDelay']),('18','0.1','0'))
+        self.assertEqual((w['clipSize'],w['fireTime'],w['fireDelay']),('24','0.1','0'))
         self.assertEqual(w['attachViewModel5']+w['attachWorldModel5']+w['worldClipModel'],'')
         self.assertEqual(w['loopFireSoundPlayer'],'')
         self.assertEqual(w['gunModel'],'fd_relay18_view')
         self.assertEqual(w['weaponClass'],'rifle')
-        for key,anim in [('reload','vm_ap9_reload'),('reloadEmpty','vm_ap9_reload_empty')]:
+        for key,anim in [('reload','fd_relay18_reload'),('reloadEmpty','fd_relay18_reload_empty')]:
             self.assertEqual(w[key+'Anim'],anim)
             add = float(w[key+'AddTime'])
             duration = float(w[key+'Time'])
             self.assertLess(add,duration)
             with wave.open(str(foam.BO3/'sound_assets/fd'/(w[key+'Sound'][3:]+'.wav'))) as f:
-                self.assertLess(f.getnframes()/f.getframerate(),duration)
+                self.assertEqual(f.getnframes()/f.getframerate(),duration)
                 self.assertGreater(f.getnframes()/f.getframerate(),add)
+
+    def test_pack_a_punch_pair(self):
+        combined = build.combine_gdt(BASE, (foam.BO3/build.GDT).read_text())
+        zone = (foam.MOD/'zone_source/zm_mod.zone').read_text().splitlines()
+        script = build.add_starting_rifle(SCRIPT)
+        self.assertIn('zm_weapons::add_zombie_weapon( "fd_relay18", "fd_relay18_upgraded"', script)
+        self.assertIn("zm_weapons::get_upgrade_weapon( weapon, false ) != upgrade", script)
+        for upgraded in (False, True):
+            name = foam.UPGRADE if upgraded else foam.WEAPON
+            self.assertIn('weapon,'+name, zone)
+            body = combined.split(f'"{name}" ( "bulletweapon.gdf" )')[1].split('}')[0]
+            fields = dict(re.findall(r'"(\w+)" "([^"]*)"', body))
+            self.assertEqual(fields['displayName'], 'Revolter 99' if upgraded else 'Zerk Relay-24')
+            self.assertEqual(fields['clipSize'], '99' if upgraded else '24')
+            self.assertEqual([int(fields[k]) for k in foam.RANGES], [100,101,1000,1001,1500,1501])
+            self.assertEqual([int(fields[k]) for k in foam.DAMAGE],
+                             [x*(2 if upgraded else 1) for x in (85,76,65,53,47,19)])
+            self.assertEqual(fields['locHead'], '1.1')
+            self.assertEqual(fields['parentWeaponName'], name)
+            for slot, kind in [('gunModel','view'), ('worldModel','world')]:
+                self.assertEqual(fields[slot], name+'_'+kind)
+                self.assertTrue((build.MODELS/(fields[slot]+'.XMODEL_BIN')).is_file())
+        self.assertEqual(fields['adsTransInTime'], '0.18')
+        self.assertEqual(fields['adsViewKickPitchMax'], '33')
+        self.assertEqual(fields['adsZoom1_focalLength'], '30')
+
+    def test_dock_only_primes_on_empty(self):
+        def samples(path):
+            with wave.open(str(path)) as f:
+                return f.readframes(f.getnframes())
+        master = samples(ROOT/'sources/relay-dock-balanced.wav')
+        folder = foam.BO3/'sound_assets/fd'
+        self.assertEqual(samples(folder/'reload_empty.wav'), master[:2300*96])
+        tactical = samples(folder/'reload.wav')
+        self.assertEqual(tactical[850*96:1550*96], master[900*96:1600*96])
+        self.assertFalse(any(tactical[1570*96:]))
 
     def test_first_spawn_equips_before_removing_pistol(self):
         result = build.add_starting_rifle(SCRIPT)

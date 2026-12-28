@@ -1,0 +1,218 @@
+"""Game meshes for the Zerk Relay-24 and Revolter 99. Run with Blender's bpy 4.3."""
+
+from math import cos, sin, pi
+from pathlib import Path
+import sys
+
+import bpy
+from mathutils import Vector
+from PIL import Image
+
+OUT = Path(__file__).resolve().parent
+BASE = OUT.parents[1]
+sys.path[:0] = [str(BASE), str(BASE / ".build")]
+from PyCoD import xmodel as xm
+from studio.mesh import box, cyl, lathe, panel, tube
+from studio.specs import INCH, C, H, K, O, R
+
+BLUE = "mat_cobalt_abs"
+WHITE = "mat_elite_white"
+SLATE = "mat_slate_abs"
+BEAD = "mat_sight_bead"
+bpy.ops.wm.open_mainfile(filepath=str(OUT / "Relay.blend"))
+master = bpy.data.collections["MASTER"]
+
+
+def visible():
+    return [
+        o
+        for o in master.all_objects
+        if o.type == "MESH" and not o.hide_render and o.active_material.name != "mat_clear_pc"
+    ]
+
+
+def drum():
+    # The short feed tower follows tag_clip. The cassette axis is parallel to the darts.
+    box("G Feed tower", O, 14.48, 17.53, -0.49, 0.49, -5.16, -1.66, 0.078)
+    box("G Catch", C, 14.40, 17.63, -0.56, 0.56, -4.03, -3.75, 0.056)
+    for s in (-1, 1):
+        box("G Guide", SLATE, 14.78, 17.29, 0.48 * s, 0.54 * s, -4.74, -4.14, 0.028)
+    z = -7.06
+    lathe(
+        "G Winding shell",
+        O,
+        "X",
+        0,
+        z,
+        [(14.42, 2.41), (14.64, 2.61), (17.52, 2.61), (17.74, 2.41)],
+        0.065,
+        80,
+    )
+    tube("G Parting seam", C, "X", 0, z, 16.03, 16.11, 2.628, 2.59, 0.012)
+    for x, side in ((14.44, -1), (17.72, 1)):
+
+        def faces(offset, length):
+            return sorted((x + side * offset, x + side * (offset + length)))
+
+        tube("G Bumper", R, "X", 0, z, *faces(-0.26, 0.29), 2.65, 2.38, 0.045)
+        cyl("G Spool face", BLUE, "X", 0, z, *faces(-0.05, 0.12), 2.41, 0.044, 72)
+        tube("G Dial rim", WHITE, "X", 0, z, *faces(0.055, 0.052), 2.23, 2.086, 0.019)
+        tube("G Index bed", C, "X", 0, z, *faces(0.061, 0.051), 1.97, 1.34, 0.024)
+        for j in range(12):
+            a = j * pi / 6
+            u, v = cos(a) * 1.65, sin(a) * 1.65
+            cyl("G Dart socket", SLATE, "X", u, z + v, *faces(0.10, 0.045), 0.252, 0.016, 24)
+            cyl("G Dart button", O, "X", u, z + v, *faces(0.13, 0.07), 0.185, 0.027, 24)
+        cyl("G Hub", SLATE, "X", 0, z, *faces(0.04, 0.18), 1.11, 0.065)
+        tube("G Hub gasket", K, "X", 0, z, *faces(0.21, 0.065), 0.87, 0.71, 0.018)
+        cyl("G Hub lock", O, "X", 0, z, *faces(0.20, 0.12), 0.69, 0.052)
+        box("G Key", C, *faces(0.31, 0.086), -0.48, 0.48, z - 0.096, z + 0.096, 0.033)
+
+
+def scope():
+    # Retain the stock sight line. The tube is open and the center dot sits on a fine post.
+    z = 1.98
+    box("C Clamp", SLATE, 9.22, 13.40, -0.65, 0.65, 1.17, 1.43, 0.054)
+    for side in (-1, 1):
+        for x in (9.94, 12.68):
+            cyl("C Mount bolt", H, "Y", x, 1.31, 0.63 * side, 0.706 * side, 0.104, 0.015)
+    tube("C Optical tube", C, "X", 0, z, 8.81, 14.04, 0.78, 0.688, 0.021)
+    for a, b, r, m in [
+        (8.49, 9.12, 0.96, R),
+        (9.10, 9.29, 0.913, O),
+        (9.28, 10.16, 0.888, BLUE),
+        (10.15, 10.27, 0.862, WHITE),
+        (10.28, 12.71, 0.823, SLATE),
+        (12.72, 13.66, 0.932, BLUE),
+        (13.64, 13.83, 0.94, WHITE),
+        (13.82, 14.39, 0.98, O),
+    ]:
+        tube("C Focus sleeve", m, "X", 0, z, a, b, r, 0.731, 0.033)
+    for x in (8.46, 14.31):
+        tube("C Lens seat", K, "X", 0, z, x, x + 0.12, 0.818, 0.689, 0.019)
+    cyl("C Elevation dial", C, "Z", 11.45, 0, 2.74, 3.02, 0.415, 0.046)
+    cyl("C Elevation insert", O, "Z", 11.45, 0, 3.00, 3.06, 0.303, 0.019)
+    cyl("C Windage dial", C, "Y", 11.45, z, 0.75, 1.00, 0.335, 0.034)
+    cyl("C Windage insert", BLUE, "Y", 11.45, z, 0.99, 1.06, 0.26, 0.017)
+    box("C Reticle post", K, 13.79, 13.83, -0.015, 0.015, 1.27, 1.92, 0.003)
+    cyl("C Reticle dot", BEAD, "X", 0, z, 13.76, 13.86, 0.058, 0.009, 32)
+
+
+box("C Control base", C, 11.225, 16.595, 1.115, 1.285, -0.36, 0.30, 0.08)
+box("C Moving shoe", O, 15.64, 16.6, 1.24, 1.56, -0.355, 0.295, 0.14)
+box("C Moving lip", O, 15.815, 16.505, 1.40, 2.04, -0.405, 0.465, 0.17)
+objects = visible()
+materials = sorted(set(o.active_material for o in objects), key=lambda m: m.name)
+assert len(materials) <= 16
+tiles = {}
+maps = {k: Image.new("RGB", (512, 512)) for k in "cgsn"}
+for i, m in enumerate(materials):
+    x, y = i % 4 * 128, i // 4 * 128
+    tiles[m] = [((x + u) / 512, (y + v) / 512) for u, v in [(24, 24), (104, 24), (24, 104)]]
+    color = tuple(
+        round(255 * (1.055 * v ** (1 / 2.4) - 0.055 if v > 0.0031308 else 12.92 * v))
+        for v in m.diffuse_color[:3]
+    )
+    matte = "rubber" in m.name or "foam" in m.name
+    values = dict(
+        c=color,
+        g=(60 if matte else 145,) * 3,
+        s=(18 if matte else 55,) * 3,
+        n=(128, 128, 255),
+    )
+    for k, img in maps.items():
+        img.paste(values[k], (x, y, x + 128, y + 128))
+for k, img in maps.items():
+    img.save(OUT / f"fd_relay18_{k}.tga")
+
+
+def export(kind, ratio, seat, sight, upgraded):
+    model = xm.Model.FromFile_Bin(str(BASE / "rifle" / f"fd_relay18_{kind}.XMODEL_BIN"))
+    model.materials[0].name = "fd_relay18"
+    names = [b.name for b in model.bones]
+    roles = ["tag_weapon", "tag_clip", "tag_bolt_animate"]
+    model.meshes = [xm.Mesh(s) for s in ("shell", "magazine", "slider")]
+    sz = (sight - seat[1]) / 5.48
+
+    def transform(v):
+        x, y, z = v / INCH
+        return (seat[0] + (x - 16) * 0.78, y * 0.86, sight + (z - 1.98) * sz)
+
+    model.bones[names.index("tag_flash")].offset = transform(
+        bpy.data.objects["tag_flash"].matrix_world.translation
+    )
+    for o in objects:
+        mod = o.modifiers.get("Game reduction") or o.modifiers.new("Game reduction", "DECIMATE")
+        mod.ratio = 0.7 if o.name.startswith(("C Moving", "C Control", "C Reticle")) else ratio
+    graph = bpy.context.evaluated_depsgraph_get()
+    for obj in objects:
+        o = obj.evaluated_get(graph)
+        idx = 1 if o.get("bone") == "tag_clip" else 2 if o.name.startswith("C Moving") else 0
+        mesh = model.meshes[idx]
+        weight = names.index(roles[idx])
+        base = len(mesh.verts)
+        data = o.data
+        matrix = o.matrix_world
+        normal_matrix = matrix.to_3x3().inverted().transposed()
+        for v in data.vertices:
+            x, y, z = transform(matrix @ v.co)
+            if idx == 1 and not upgraded:
+                # Keep the top seated and extend the exposed casing into the stock grip.
+                below = max(0, seat[1] - z)
+                z -= 0.216 * below
+                x += 0.036 * below
+                y *= 1.27
+            point = xm.Vertex((x, y, z))
+            point.weights = [(weight, 1.0)]
+            mesh.verts.append(point)
+        for tri in data.loop_triangles:
+            a, b, c = (Vector(mesh.verts[base + i].offset) for i in tri.vertices)
+            longest = max((a - b).length, (b - c).length, (c - a).length)
+            if (b - a).cross(c - a).length <= longest * 0.00115:
+                continue
+            face = xm.Face(idx, 0)
+            corners = []
+            uv = tiles[obj.active_material]
+            for j, (v, n) in enumerate(zip(tri.vertices, tri.split_normals)):
+                a, b, c = normal_matrix @ Vector(n)
+                normal = Vector((a / 0.78, b / 0.86, c / sz)).normalized()
+                corners.append(xm.FaceVertex(base + v, tuple(normal), (1.0,) * 4, uv[j]))
+            face.indices = corners[::-1]
+            mesh.faces.append(face)
+    print(kind, [(m.name, len(m.verts), len(m.faces)) for m in model.meshes], flush=True)
+    assert all(m.faces for m in model.meshes) and sum(len(m.verts) for m in model.meshes) < 65535
+    prefix = "fd_relay18_upgraded" if upgraded else "fd_relay18"
+    path = OUT / f"{prefix}_{kind}.XMODEL_BIN"
+    model.WriteFile_Bin(str(path), version=6)
+    saved = xm.Model.FromFile_Bin(str(path))
+    for m, role in zip(saved.meshes, roles):
+        assert m.faces and all(v.weights == [(names.index(role), 1.0)] for v in m.verts)
+
+
+for upgraded in (False, True):
+    if upgraded:
+        removed = (
+            "G ",
+            "C Sight saddle",
+            "C Hinge",
+            "C Pin recess",
+            "C U notch",
+            "C Elevation cheek",
+            "C Pivot ledge",
+            "C Accessory rail",
+            "A Front tower",
+            "A Adjuster",
+            "A Lock",
+            "A Split circular hood",
+            "A Needle",
+            "A Front bead",
+        )
+        for obj in objects:
+            if obj.name.startswith(removed):
+                obj.hide_render = True
+        drum()
+        scope()
+        bpy.context.view_layer.update()
+        objects = visible()
+    export("view", 0.145, (4.952, 1.60243), 6.30243, upgraded)
+    export("world", 0.055, (4.303, 1.391), 5.49, upgraded)

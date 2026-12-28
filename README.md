@@ -1,32 +1,35 @@
-# Zerk Relay-18 Â· BO3 Zombies
+# Zerk Relay-24 · BO3 Zombies
 
-[Editable Blender scene](Zerk-Relay-18.blend) Â· [Receiver close-up](Zerk-Receiver.png) Â· [Firing and reload preview](Relay-18.mp4) Â· [Compare darts](Dart-comparison.mp3) Â· [Model and rig](rifle/README.md)
+Start with **Zerk Relay-24**, a 24-dart automatic rifle. Pack-a-Punch turns it into **Revolter 99** with a 99-dart drum, a magnified optic and double damage at each range.
 
-![Zerk Relay-18 studio render](Zerk-Product.png)
+![Zerk Relay-24 view model](rifle/relay24/relay24.png)
+![Revolter 99 view model](rifle/relay24/revolter99.png)
 
-**PC Zombies build** â€” The Relay-18 appeared in hand after the Shadows of Evil intro. Both zones linked with Treyarch's Mod Tools and BO3 loaded the 28-entry sound bank. The studio renders and video are offline previews. Dart visibility, audible effects and both reloads still need live verification.
+These are offline renders of the exported models. The upgrade uses its own view and world meshes. Both rifles reference the locally installed AP9 hand tracks and play the balanced Dock reload sounds. Only the empty reload primes the slide.
 
-## Project layout
+## Balance review
 
-- `rifle/` contains the original model generator, game meshes, four texture maps, brand artwork and rig metadata.
-- `bo3/` contains the mod definition, generated GDT, sound aliases, original WAVs and dart textures.
-- `tools/` contains the sound and effect generators, Zombies registration, renderer and tests.
-- `build.py` stages files into Treyarch's tools and deploys to `Call of Duty Black Ops III/mods/fd_relay`. The game, Steam tools and reference media are excluded from the source package.
+Open [the interactive damage comparison](docs/balance.html) locally to compare body and head damage against four base Zombies rifles. The chart uses [Marvel4’s Raw Weapons data](https://docs.google.com/spreadsheets/d/1k7jVpX782zoAIDGqj61l1Yw5qoPf1QVHpM01mwa-tTI/edit) for the stock rifles. It interpolates between the listed points. The game may round damage or apply other modifiers.
+
+| Setting | Zerk Relay-24 | Revolter 99 |
+| --- | ---: | ---: |
+| Darts | 24 | 99 |
+| Rate | 600 RPM | 600 RPM |
+| Damage at 100 / 101 units | 85 / 76 | 170 / 152 |
+| Damage at 1000 / 1001 units | 65 / 53 | 130 / 106 |
+| Damage at 1500 / 1501 units | 47 / 19 | 94 / 38 |
+| Head multiplier | 1.1× | 1.1× |
+| ADS in and out | 250 ms | 180 ms |
+| Sprint out | 300 ms | 210 ms |
+| Tactical / empty reload | 1.8 / 2.3 s | 1.8 / 2.3 s |
+
+Revolter 99 reduces the pitch and yaw limits for camera recoil by 40%. Both weapons use the same clip-relative reserve settings, so the drum increases reserve ammunition too. The visible darts are static.
 
 ## First playable test
 
-Start solo on Shadows of Evil with only this mod loaded. A callback on the first spawn waits for the game's initial loadout before granting the rifle. It checks the equipped weapon before removing the starting pistol. The mod does not change the last-stand pistol, wall purchases or Mystery Box.
+After the Shadows of Evil intro, verify the 24-dart starter before using the Pack-a-Punch machine. Check that it returns Revolter 99 with a full drum. Check the sight dot, hand contact during each reload, and magazine seating in both first and third person. Confirm the tactical swap skips the priming sound. The original starting pistol stays equipped if the grant fails.
 
-| Check | Expected |
-| --- | --- |
-| Spawn | Relay-18 in hand with an 18-round magazine. Confirm the stock HUD displays the name. |
-| Tap, then hold | Immediate hits, one plastic report per shot, 600 RPM. No sustained firearm loop, ejecting brass, or sticky tips. |
-| Shoot across a street | Short blue foam body with an orange nose travels toward the hit point. Verify texture orientation and visibility up close and at range. |
-| Reload with ammo left | Magazine releases, reseats at about 1.3 s, firing resumes after 1.8 s. |
-| Reload from empty | Same insert plus a second mechanical click, ready at 2.3 s. Interrupt both reloads with a swap before and after the ammo change. |
-| Co-op | Check hand contact, world magazine, aim alignment, distant shots, surface thuds and a down/revive cycle. |
-
-The model uses the AP9 reloads via game animation references. Both installed tracks move the magazine 17.84 units and return to its bind position and rotation. The empty reload also cycles the slider. The visible row of darts is static. The preview exaggerates tracer visibility and uses synthetic motion. It does not reproduce engine flight speed or hand animations.
+The mod retains the internal weapon ID `fd_relay18` for existing scripts. The upgrade ID is `fd_relay18_upgraded`. The older [Relay-18 model and rig](rifle/README.md) provide the skeleton for the [current Blender export](rifle/relay24/export.py).
 
 ## Build
 
@@ -37,11 +40,11 @@ python -I -B build.py
 python -I -B build.py --action link
 ```
 
-The first command checks the tools and assembles inputs in memory. The second stages sources under the tools root, updates the asset database, links core_mod and zm_mod and checks the fastfiles and linked asset list. A cached fastfile is accepted when the linker explicitly reports that zone unchanged. See `build-logs/` for logs. Select **Zerk | Relay-18** in BO3's Mods menu. A second tools folder ending in 455130 is detected. Supply `--game` and `--tools` for other layouts. Use `--action stage` to prepare the sources for APE without running the linker.
+The first command checks the tools and assembles inputs in memory. The second stages sources under the tools root, updates the asset database, links core_mod and zm_mod and checks the fastfiles and linked asset list. A cached fastfile is accepted when the linker explicitly reports that zone unchanged. See `build-logs/` for logs. Select **Zerk Relay-24** in BO3's Mods menu. A second tools folder ending in 455130 is detected. Supply `--game` and `--tools` for other layouts. Use `--action stage` to prepare the sources for APE without running the linker.
 
-The build reads `source_data/smg_standard.gdt` and `share/raw/scripts/zm/gametypes/_clientids.gsc` locally. It creates a new weapon and writes the script override inside `mods/fd_relay`. Separate manifests protect edited sources and game-side outputs on rebuild. Unload the mod to return to stock play.
+The build reads `source_data/smg_standard.gdt` and `share/raw/scripts/zm/gametypes/_clientids.gsc` locally. It creates both weapons and writes the script override inside `mods/fd_relay`. Separate manifests protect edited sources and game-side outputs on rebuild. Unload the mod to return to stock play.
 
-For a solo developer test the game launch arguments are `+set fs_game fd_relay +set developer 2 +set logfile 2 +set fd_trace 1 +devmap zm_zod`. Let the intro finish or skip it before checking the starting weapon. The optional developer trace watches magazine, reserve, firing and reload state while the rifle is equipped. Some builds omit the `[Relay]` developer prints from the console log. Test a reload with ammunition remaining and another after an uninterrupted 18-shot burst.
+For a solo developer test the game launch arguments are `+set fs_game fd_relay +set developer 2 +set logfile 2 +set fd_trace 1 +devmap zm_zod`. Let the intro finish or skip it before checking the starting weapon. The optional developer trace watches magazine, reserve, firing and reload state while the rifle is equipped. Some builds omit the `[Relay]` developer prints from the console log. Test a reload with ammunition remaining and another after an uninterrupted 24-shot burst.
 
 ## Shared dart system
 
@@ -65,7 +68,7 @@ Optional `--profile light`, `elite` or `mega` selects one bank. Inspect the prin
 
 I listened to Riot's [BlastX Phantom level 2](https://valorant.dyn.riotcdn.net/x/videos/release-13.11/559dc2ec-425f-4b0f-fa23-c98619724994_default_universal.mp4) and [level 3](https://valorant.dyn.riotcdn.net/x/videos/release-13.11/f492e257-48bc-ef29-5765-7382871d3375_default_universal.mp4) previews, [Garuda1982's toy shot](https://freesound.org/people/Garuda1982/sounds/535754/), [chemicalcrux's Stryfe motor](https://freesound.org/people/chemicalcrux/sounds/531037/) and [ImAFoley's Tri-Strike](https://freesound.org/people/ImAFoley/sounds/516753/). The [RapidStrike CS-18](https://instructions.hasbro.com/en-us/instruction/nerf-n-strike-elite-rapidstrikecs-18-blaster) informed the automatic rifle and visible magazine.
 
-The mix layers a short low transient, noisy plastic snap and mechanical return. Motor sound plays on equip and reload so it doesn't mask successive shots. The four shots, three hits and one flyby per bank use synthesized layers and processed sections of the original Sound take in `sources/zip-6.wav`. The reference recordings are listening material only. The demo fires one shot, then three, then fourteen, reloads and fires five more.
+The shot, hit and flyby sounds use synthesized layers and processed sections of the original Sound take in `sources/zip-6.wav`. The reload generator uses `sources/relay-dock-balanced.wav` for both magazine swaps. The motor plays on equip. Reference recordings and outdoor preview ambience stay out of the game bank.
 
 The data layout follows the [stock template](https://github.com/shidouri/T7-GDT-Backup/blob/b3fd244390ec12b0de69e6c83af2abe7627e01a9/stock_no_dlc/source_data/smg_standard.gdt), [tracer editor fields](https://github.com/McReaper/t7_workspace/blob/e5f9385928648e0742c51cff8a94999317a42e9b/deffiles/tracer.awi), [Zombies weapon handling](https://github.com/zeroy99/bo3_modtools/blob/master/scripts/zm/_zm_weapons.gsc) and [Black Ops Trilogy weapon pack](https://github.com/marinesciencedude/Black-Ops-Trilogy-Weapon-Packs). The shipped models are original. [PyCoD](https://github.com/SE2Dev/PyCoD) is included under its [MIT license](.build/PyCoD/LICENSE).
 
@@ -79,4 +82,4 @@ python -I -B rifle/test_rifle.py -v
 python -I -B tools/check_reload.py
 ```
 
-To regenerate the sounds, data and preview, run `tools/sound.py`, `tools/foam.py`, then `tools/motion.py`. Model generation is documented under `rifle/`. The older ZIP-6 suction-cup study is outside the active build.
+To regenerate the sound bank and data, run `tools/sound.py` and `tools/foam.py`. For model work, run `rifle/relay24/export.py` in a Python environment with bpy 4.3, Pillow and lz4. It opens [Relay.blend](rifle/relay24/Relay.blend), builds the upgrade and exports both sets of meshes. The older ZIP-6 suction-cup study is outside the active build.

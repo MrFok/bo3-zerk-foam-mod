@@ -19,6 +19,9 @@ PROFILES = {
 CLASSES = {'smg':'light', 'pistol':'light', 'rifle':'elite', 'mg':'elite',
            'spread':'mega', 'pistol spread':'mega'}
 WEAPON = 'fd_relay18'
+UPGRADE = WEAPON + '_upgraded'
+RANGES = ('maxDamageRange', 'damageRange2', 'damageRange3', 'damageRange4', 'damageRange5', 'minDamageRange')
+DAMAGE = ('damage', 'damage2', 'damage3', 'damage4', 'damage5', 'minDamage')
 
 
 def write(path, content):
@@ -42,17 +45,33 @@ def effect_fields(kind):
     return result
 
 
-def rifle():
+def rifle(upgraded=False):
+    name = UPGRADE if upgraded else WEAPON
     attrs = effect_fields('elite')
     attrs.update(weaponType='bullet', weaponClass='rifle', fireType='Full Auto', fireTime='0.1',
-                 fireDelay=0, clipSize=18, startAmmo=5, maxAmmo=10, ammoCountClipRelative=1,
-                 damage=85, damage2=76, damage3=65, damage4=53, damage5=47,
-                 displayName='ZERK RELAY-18', parentWeaponName=WEAPON, ammoName=WEAPON, clipName=WEAPON,
-                 gunModel=WEAPON+'_view', worldModel=WEAPON+'_world', worldClipModel='',
+                 fireDelay=0, clipSize=99 if upgraded else 24, startAmmo=5, maxAmmo=10, ammoCountClipRelative=1,
+                 displayName='Revolter 99' if upgraded else 'Zerk Relay-24',
+                 parentWeaponName=name, ammoName=name, clipName=name,
+                 gunModel=name+'_view', worldModel=name+'_world', worldClipModel='',
                  attachViewModel5='', attachWorldModel5='', hideTags='',
-                 reloadAnim='vm_ap9_reload', reloadEmptyAnim='vm_ap9_reload_empty',
+                 reloadAnim=WEAPON+'_reload', reloadEmptyAnim=WEAPON+'_reload_empty',
                  reloadTime=1.8, reloadEmptyTime=2.3, reloadAddTime=1.3, reloadEmptyAddTime=1.3,
                  raiseSoundPlayer='fd_spin', firstRaiseSoundPlayer='fd_spin')
+    attrs.update(zip(RANGES, (100, 101, 1000, 1001, 1500, 1501)))
+    attrs.update(zip(DAMAGE, (85, 76, 65, 53, 47, 19)))
+    attrs.update(locHead=1.1, adsTransInTime=0.25, adsTransOutTime=0.25, sprintOutTime=0.3)
+    if upgraded:
+        for key in DAMAGE:
+            attrs[key] *= 2
+        attrs.update(adsTransInTime=0.18, adsTransOutTime=0.18, sprintOutTime=0.21,
+                     adsZoom1_focalLength=30, adsZoom2_focalLength=30, adsZoom3_focalLength=30)
+        for stance in ('ads', 'hip'):
+            for axis in ('Pitch', 'Yaw'):
+                attrs[stance+'GunKick'+axis+'Min'] = -6
+                attrs[stance+'GunKick'+axis+'Max'] = 6
+            attrs.update({stance+'ViewKickPitchMin': -30, stance+'ViewKickPitchMax': 33,
+                          stance+'ViewKickYawMin': -33, stance+'ViewKickYawMax': 24,
+                          stance+'ViewKickMinMagnitude': 6 if stance == 'ads' else 12})
     for key, cue in [('reloadSound','reload'),('reloadEmptySound','reload_empty'),('emptyFireSound','empty')]:
         attrs[key] = 'fd_' + cue
         attrs[key+'Player'] = 'fd_'+cue+'_plr'
@@ -128,10 +147,16 @@ def assets():
         normalMap=WEAPON+'_n',specColorMap=WEAPON+'_s',
         fixedGloss=0,glossSurfaceType='<custom>',glossRangeMin=0,glossRangeMax=13,
         colorTint='1 1 1 1')))
-    for suffix in ('view','world'):
-        name = WEAPON+'_'+suffix
-        data.append(definition(name,'xmodel',dict(filename=f'fd\\{name}.xmodel_bin',type='animated')))
-    data.append(definition(WEAPON,'smg_standard_mp',rifle(),parent=True))
+    for action in ('reload', 'reload_empty'):
+        data.append(definition(WEAPON+'_'+action, 'xanim', dict(
+            filename=fr't7_viewmodels\ap9\vm_ap9_{action}.XANIM_BIN',
+            model=r'weapons_t7\ap9_gremlin\wpn_t7_smg_ap9_skeleton.XMODEL_BIN',
+            type='relative', looping=0, useBones=0)))
+    for weapon in (WEAPON, UPGRADE):
+        for suffix in ('view','world'):
+            name = weapon+'_'+suffix
+            data.append(definition(name,'xmodel',dict(filename=f'fd\\{name}.xmodel_bin',type='animated')))
+        data.append(definition(weapon,'smg_standard_mp',rifle(weapon == UPGRADE),parent=True))
     write(BO3/'source_data'/'fd_relay.gdt','{\n'+''.join(data)+'}\n')
 
 

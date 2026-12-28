@@ -98,12 +98,17 @@ t = np.arange(index(390)) / RATE
 motor = np.sin(2*np.pi*(560*t - 6*(1-np.exp(-42*t))))
 spin = write('spin', blend((0,.8*tune(flywheel,1.64)), (0, envelope(motor+.41*motor**3,52,94))), .075)
 dry = write('empty', blend((0, latch), (43,.43*tune(catch,1.4))), .37)
-release = blend((0, slide*.9), (58, tune(catch,.85)), (87,.35*air(200,83,800,4100)))
-seat = blend((0,envelope(air(176,140,310,5100),107,32)*.45), (111,tune(clack,.8)),
-             (169,.66*latch),(111,.65*air(140,17,93,365)))
-prime = blend((0, air(122,42,1200,7900)*.55), (22,catch*.74), (132,tune(slide,.83)))
-tactical = write('reload', blend((445,release),(1140,seat),(1370,spin*.78)),.65)
-empty = write('reload_empty', blend((445,release),(1140,seat),(1725,prime),(1870,spin*.9)),.65)
+rate, dock = wavfile.read(ROOT/'sources/relay-dock-balanced.wav')
+if rate != RATE or dock.shape != (3*RATE,) or dock.dtype != np.int16:
+    raise ValueError('Expected a 3-second mono 48 kHz Dock master')
+tactical = np.zeros(index(1800), dtype='<i2')
+tactical[:index(850)] = dock[:index(850)]
+tactical[index(850):index(1570)] = dock[index(900):index(1620)]
+tactical[index(1550):index(1570)] = np.rint(
+    tactical[index(1550):index(1570)] * np.linspace(1, 0, index(20)))
+wavfile.write(OUT/'reload.wav', RATE, tactical)
+wavfile.write(OUT/'reload_empty.wav', RATE, dock[:index(2300)])
+empty = dock[:index(2300)] / 32768
 
 
 def burst(kind, count, delay):
@@ -111,7 +116,7 @@ def burst(kind, count, delay):
 
 
 demo = blend((0,spin),(380,burst('elite',1,100)),(885,burst('elite',3,100)),
-             (1570,burst('elite',14,100)), (3150,empty), (5510,burst('elite',5,100)))
-for name, data in [('Relay-18',demo),('Dart-comparison',blend(
+             (1570,burst('elite',20,100)), (3750,empty), (6110,burst('elite',5,100)))
+for name, data in [('Relay-24',demo),('Dart-comparison',blend(
         (50,burst('light',6,80)),(1170,burst('elite',6,100)),(2470,burst('mega',4,167))))]:
     wavfile.write(ROOT/(name+'.wav'), RATE, np.rint(32767*scale(data,.88)).astype('<i2'))
