@@ -9,9 +9,12 @@
 - Listen to actual BlastX and real blaster recordings when tuning sounds. Keep reference audio out of the game files and use original effects.
 - Set `NeverPlayTwice=no` on repeatable BO3 sounds. Treyarch's Sound Mod Docs describe a level or checkpoint lockout, so enabling it can silence subsequent shots and hits.
 - Stage source TGAs as TIFFs for Treyarch's image converter. Use `effectMap` for tracer images and `cosinePowerMap` for the weapon material's gloss input. Check the linked asset list and sound bank before calling a build successful.
-- Get plush zombies and stuffing right on Shadows of Evil first. Other maps and co-op come later.
+- Test the mod on the Workshop map "advanced test map++" (786657189, `zm_test`). Not set up yet: `tools/game.py` still starts `zm_zod` unless given `--map`. Shadows of Evil stays the first map to support.
+- Keep dart impact sounds and hit markers as they are. Only the squish and splash of limbs, headshots and deaths get plush sounds.
 - Pack an effect texture with its colour multiplied by alpha and use `effect_lit_emissive_blend` for stuffing. Plain `effect_lit_blend` turns pink under neon and reads as flesh.
 - Replace a stock effect by shipping a file with the same name under `mods/fd_relay/fx` and listing it as `fx,` in the zone. Add names to `tools/blood.txt`.
+- A new blaster that fires pistol bullets but is not an SMG or shotgun needs its own line in `tools/zombies.gsc`, or it can never pop a head.
+- Cap the game at 30 frames a second when filming and save raw frames. Compressing during the game starves the recorder.
 - Keep custom characters at four bones per vertex and use `lit_weapon`. The `lit` type drops the gloss and specular maps, and fur then looks like varnished wood.
 - Set `japaneseUnsafe` to 0 on copied stock models, or the linker moves them to the English-only zone.
 - Link on one core. `snd_convert.exe` fails at random when it runs in parallel.

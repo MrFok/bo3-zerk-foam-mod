@@ -2,6 +2,7 @@
 Reads nothing from and injects nothing into the game process."""
 import argparse, ctypes as C, ctypes.wintypes as W, hashlib, json, re, shutil, subprocess, sys, time
 from pathlib import Path
+sys.coinit_flags = 0  # record.py needs the multithreaded COM apartment
 u, g = C.windll.user32, C.windll.gdi32
 u.SetProcessDpiAwarenessContext(C.c_void_p(-4))
 for f, r, a in ((u.GetDC, W.HDC, [W.HWND]), (u.PrintWindow, W.BOOL, [W.HWND, W.HDC, W.UINT]), (u.ReleaseDC, C.c_int, [W.HWND, W.HDC]),
@@ -57,13 +58,20 @@ def key(vk, hold=.08):
     h, sc = ws[0][0], u.MapVirtualKeyW(vk, 0)
     u.PostMessageW(h, 0x100, vk, 1 | sc << 16); time.sleep(hold); u.PostMessageW(h, 0x101, vk, 1 | sc << 16 | 0xC0000000)
 
-def mute(on):
-    # Windows remembers this per program, so stop always unmutes before closing
+def mute(on, level=None):
+    # Windows remembers this per program, so stop always unmutes before closing. Returns the volume before the change.
     try: from pycaw.pycaw import AudioUtilities
     except ImportError: sys.exit('Sound control needs pycaw: add --with pycaw')
     found = [d for d in AudioUtilities.GetAllSessions() if d.Process and d.Process.name().lower() == EXE.lower()]
-    for d in found: d.SimpleAudioVolume.SetMute(int(on), None)
-    return bool(found)
+    before = [d.SimpleAudioVolume.GetMasterVolume() for d in found]
+    for d in found:
+        if level is not None: d.SimpleAudioVolume.SetMasterVolume(level, None)
+        d.SimpleAudioVolume.SetMute(int(on), None)
+    return before
+
+def trigger(down):
+    ws = windows()
+    if ws: u.PostMessageW(ws[0][0], 0x201 if down else 0x202, int(down), 400 << 16 | 640)
 
 def click():
     ws = windows()
@@ -75,35 +83,49 @@ def main():
     p.add_argument('--game', type=Path, required=True); p.add_argument('--work', type=Path, required=True)
     p.add_argument('--steam', default=r'C:\Program Files (x86)\Steam\steam.exe'); p.add_argument('--mod', default='')
     p.add_argument('--map', default='zm_zod'); p.add_argument('--pos', default='-1600,120'); p.add_argument('--size', default='1280x720')
-    p.add_argument('--every', type=float, default=5); p.add_argument('--count', type=int, default=1); p.add_argument('--extra', default=''); p.add_argument('--seconds', type=int, default=150); p.add_argument('--sound', action='store_true', help='do not mute the game'); p.add_argument('--click', action='store_true', help='left click before each capture; skips the intro movie'); p.add_argument('--vk', type=lambda v: int(v, 0), default=0x0D)
-    a = p.parse_args(); ini = a.game/'players/config.ini'; back = a.work/'players-backup'
+    p.add_argument('--fps', type=int, default=0, help='frame cap for this run only; 30 with --record, or the game starves the recorder'); p.add_argument('--every', type=float, default=5); p.add_argument('--count', type=int, default=1); p.add_argument('--extra', default=''); p.add_argument('--seconds', type=int, default=150); p.add_argument('--record', type=Path, help='film the game window and its sound to this mp4; the game stays too quiet to hear'); p.add_argument('--from', dest='begin', default='TEST ready', help='with --record: start filming once the game log shows this text'); p.add_argument('--until', default='', help='stop early once the game log shows this text'); p.add_argument('--sound', action='store_true', help='do not mute the game'); p.add_argument('--click', action='store_true', help='left click before each capture; skips the intro movie'); p.add_argument('--vk', type=lambda v: int(v, 0), default=0x0D)
+    a = p.parse_args(); ini = a.game/'players/config.ini'; back = a.work/'players-backup'; volume = a.work/'volume.txt'
     if a.action == 'run':
         # start, capture until the time is up or the first script error, then always close and restore
         base = [sys.executable, '-B', __file__]; common = ['--game', str(a.game), '--work', str(a.work)]
         a.work.mkdir(parents=True, exist_ok=True); began = time.time()
-        subprocess.run([*base, 'start', *common, '--steam', a.steam, '--mod', a.mod, '--map', a.map, f'--pos={a.pos}', '--size', a.size, f'--extra={a.extra}', *['--sound']*a.sound], check=True)
-        log, seen = a.game/'console_mp.log', False
+        subprocess.run([*base, 'start', *common, '--steam', a.steam, '--mod', a.mod, '--map', a.map, f'--pos={a.pos}', '--size', a.size, '--fps', str(a.fps or 30*bool(a.record)), f'--extra={a.extra}', *['--sound']*a.sound], check=True)
+        log, seen, film = a.game/'console_mp.log', False, None
+        text = lambda: log.read_text(encoding='latin-1') if log.exists() and log.stat().st_mtime >= began else ''
         try:
             while time.time()-began < a.seconds:
-                time.sleep(a.every)
+                time.sleep(.1 if film else a.every)
                 if pids(): seen = True
                 elif seen: print('GAME CLOSED OR CRASHED'); break
-                if not a.sound: mute(True)
-                if windows():
+                if film:  # the test script says when to hold the trigger down
+                    script = text(); trigger(script.rfind('TEST fire') > script.rfind('TEST hold'))
+                elif a.record and a.begin in text() and windows():
+                    import record
+                    old = mute(False, record.QUIET)
+                    if not old: continue
+                    volume.write_text(str(old[0])); a.record.parent.mkdir(parents=True, exist_ok=True)
+                    film = record.Film(windows()[0][0], pids()[0], a.record); print('filming', a.record, flush=True)
+                elif not a.sound: mute(True)
+                if windows() and not film:
                     if a.click: click()
                     print(round(time.time()-began), shot(a.work/f'shot-{time.strftime("%H%M%S")}-{int(time.time()*10)%10}.png').split('->')[-1], flush=True)
                 bad = errors(log, began)
                 if bad: print('FIRST SCRIPT ERROR\n'+bad); break
+                if a.until and a.until in text(): print('DONE', a.until); break
         finally:
+            if film:
+                try: film.stop(gain=1/record.QUIET)
+                except Exception as e: print('FILM FAILED', repr(e)); film = None
             if log.exists() and log.stat().st_mtime >= began: shutil.copy2(log, a.work/'console_mp.log')
             subprocess.run([*base, 'stop', *common])
+            if film: print('film', film.save())
     elif a.action == 'start':
         if pids(): sys.exit('Game already running, leaving it alone.')
         if not a.sound: mute(True)  # fails early if pycaw is missing
         if back.exists(): sys.exit(f'Unrestored backup at {back}. Run stop first.')
         shutil.copytree(a.game/'players', back)
         x, y = a.pos.split(','); t = ini.read_text(encoding='utf-8')
-        for k, v in {'FullScreenMode': '0', 'WindowX': x, 'WindowY': y, 'WindowSize': a.size}.items():
+        for k, v in {'FullScreenMode': '0', 'WindowX': x, 'WindowY': y, 'WindowSize': a.size, **({'MaxFPS': str(a.fps)} if a.fps else {})}.items():
             t, n = re.subn(rf'(?m)^{k} = "[^"]*"', f'{k} = "{v}"', t)
             if n != 1: sys.exit(f'{k} not found in config.ini')
         ini.write_text(t, encoding='utf-8')
@@ -122,7 +144,9 @@ def main():
     elif a.action == 'status':
         print(pids(), windows())
     else:
-        try: mute(False)
+        try:
+            if mute(False, float(volume.read_text()) if volume.exists() else None): volume.unlink(missing_ok=True)
+            elif volume.exists(): print(f'SOUND NOT RESTORED: the game closed first. Set BlackOps3 back to {volume.read_text()} in the Windows volume mixer.')
         except SystemExit as e: print(e)
         for h, *_ in windows(): u.PostMessageW(h, 0x10, 0, 0)
         end = time.time()+60

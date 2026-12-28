@@ -117,11 +117,25 @@ class TestMod(unittest.TestCase):
             foam.write(root/'share/raw'/build.CLIENT,hook)
             foam.write(root/'source_data/smg_standard.gdt',BASE)
             data = build.plan(root,zombie='fd_teddy')
+            plain = build.plan(root)[build.ALIASES].decode()
         zone = data[build.MOD/'zone_source/zm_mod.zone'].decode().splitlines()
         server,client = (data[build.MOD/name].decode() for name in (build.SCRIPT,build.CLIENT))
-        self.assertIn('SetModel( "fd_teddy" )',server)
+        self.assertIn('SetModel( "fd_teddy_body" )',server)
+        self.assertIn('add_zombie_gib_weapon_callback( "fd_relay18"',server)  # without it no dart can pop a head
+        self.assertIn('#using scripts\\shared\\ai\\zombie_utility;',server)
+        self.assertNotIn('FD_ZOMBIE_MODEL',server+client)
+        parts = data[Path('source_data/fd_teddy_parts.gdt')].decode()
+        for name in build.models('fd_teddy'):
+            self.assertIn('xmodel,'+name,zone)
+            self.assertIn(f'"{name}" ( "xmodel.gdf" )',parts)
+            self.assertIn(Path(f'model_export/fd/{name}.XMODEL_BIN'),data)
+            self.assertIn(name.replace('fd_teddy_loose_','')+'"' if 'loose' in name else f'"{name}"',client if 'loose' in name else server)
+        self.assertEqual(parts.count('{'),parts.count('}'))
+        self.assertEqual(parts.count('"physicsPreset" "gib"'),5)
         self.assertNotIn('fd_test',server+client)
-        self.assertIn('xmodel,fd_teddy',zone)
+        for stock,ours in build.SQUEAKS.items():
+            self.assertNotIn(stock,plain)  # the rifle-only build keeps the stock sounds
+            self.assertEqual(data[build.ALIASES].decode().count(f'\n{stock},'),plain.count(f'\n{ours},'))
         for effect in (*build.STUFFING,*build.BLOOD):
             self.assertIn('fx,'+effect,zone)
         for effect in build.BLOOD:

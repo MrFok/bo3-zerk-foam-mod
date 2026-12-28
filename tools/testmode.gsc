@@ -34,6 +34,24 @@ function fd_test_run()
         return;
     }
 
+    if ( "FD_TEST_MODE" == "demo" )
+    {
+        player fd_test_demo( origin, angles );
+        return;
+    }
+    if ( "FD_TEST_MODE" == "extras" || "FD_TEST_MODE" == "pose" )
+    {
+        player SetPlayerAngles( angles );
+        player FreezeControls( true );
+        if ( "FD_TEST_MODE" == "extras" )
+        {
+            player fd_test_sounds();
+        }
+        level.zombie_ai_limit = 0;
+        player fd_test_specials( origin, angles );
+        return;
+    }
+
     for ( shown = 0; shown < 2; shown++ )
     {
         zombie = fd_test_next_zombie();
@@ -237,4 +255,398 @@ function fd_test_cleanup( anchor )
     self waittill( "death" );
     wait 1;
     anchor Delete();
+}
+
+// A mod sound under a stock name is in use when both names report the same length.
+function fd_test_sounds()
+{
+    level.zombie_ai_limit = 0;
+    foreach ( ai in GetAITeamArray( level.zombie_team ) )
+    {
+        ai DoDamage( ai.health + 100, ai.origin );
+    }
+    foreach ( name in Array( "zmb_zombie_head_gib", "fd_squeak_big", "zmb_death_gibs", "fd_squeak", "zmb_health_lowhealth_enter" ) )
+    {
+        IPrintLnBold( "TEST sound " + name + " ms " + SoundGetPlaybackTime( name ) );
+    }
+    SetDvar( "fd_sounds", "play" );
+    wait 6;
+    IPrintLnBold( "TEST played " + GetDvarString( "fd_sounds" ) );
+}
+
+// Measures the special enemies: model names, attached parts, and every bone relative to the enemy.
+function fd_test_specials( origin, angles )
+{
+    names = Array( "margwa", "raps", "wasp" );
+    spawners = [];
+    spawners[0] = level.margwa_spawners;
+    spawners[1] = level.raps_spawners;
+    spawners[2] = level.wasp_spawners;
+    away = Array( 260, 130, 130 );
+    for ( i = 0; i < names.size; i++ )
+    {
+        if ( !IsDefined( spawners[i] ) || !IsDefined( spawners[i][0] ) )
+        {
+            IPrintLnBold( "TEST special " + names[i] + " has no spawner" );
+            continue;
+        }
+        spawners[i][0].script_forcespawn = true;
+        enemy = zombie_utility::spawn_zombie( spawners[i][0] );
+        if ( !IsDefined( enemy ) )
+        {
+            IPrintLnBold( "TEST special " + names[i] + " did not spawn" );
+            continue;
+        }
+        enemy.ignoreall = true;
+        spot = origin + VectorScale( AnglesToForward( angles ), away[i] );
+        anchor = Spawn( "script_model", spot );
+        anchor SetModel( "tag_origin" );
+        anchor.angles = ( 0, angles[1] + 180, 0 );
+        if ( IsActor( enemy ) )
+        {
+            enemy ForceTeleport( spot, anchor.angles );
+        }
+        else
+        {
+            anchor.origin += ( 0, 0, 40 );
+            enemy.origin = anchor.origin;
+            enemy.angles = anchor.angles;
+        }
+        enemy LinkTo( anchor );
+        wait 0.5;
+        if ( "FD_TEST_MODE" == "pose" )
+        {
+            for ( sample = 0; sample < 4; sample++ )
+            {
+                fd_test_pose_sample( names[i], enemy, sample );
+            }
+            // Does the enemy accept another model at all? The bear stands in for the plushie to come.
+            enemy SetModel( "fd_teddy_body" );
+            IPrintLnBold( "TEST swapped " + names[i] + " to " + enemy.model );
+        }
+        else
+        {
+            fd_test_bones( names[i], enemy );
+        }
+        for ( turn = 0; turn < 4 && IsDefined( enemy ); turn++ )
+        {
+            IPrintLnBold( "TEST special " + names[i] + " side " + turn );
+            wait 1.5;
+            anchor.angles += ( 0, 90, 0 );
+        }
+        // Out of sight, not deleted: the stock scripts still hold on to it.
+        anchor.origin -= ( 0, 0, 3000 );
+        wait 1;
+    }
+    IPrintLnBold( "TEST extras done" );
+}
+
+// Every bone's place and turn at one instant: read in a single frame, then printed slowly.
+function fd_test_pose_sample( name, enemy, sample )
+{
+    lines = [];
+    line = "";
+    count = GetNumParts( enemy.model );
+    for ( i = 0; i < count; i++ )
+    {
+        bone = GetPartName( enemy.model, i );
+        line += " " + bone + "=" + enemy GetTagOrigin( bone ) + enemy GetTagAngles( bone );
+        if ( i % 4 == 3 || i == count - 1 )
+        {
+            lines[ lines.size ] = line;
+            line = "";
+        }
+    }
+    foreach ( text in lines )
+    {
+        IPrintLnBold( "TEST pose " + name + " " + sample + text );
+        wait 0.05;
+    }
+}
+
+function fd_test_bones( name, enemy )
+{
+    count = GetNumParts( enemy.model );
+    IPrintLnBold( "TEST special " + name + " archetype " + enemy.archetype + " model " + enemy.model + " parts " + count );
+    for ( i = 0; i < enemy GetAttachSize(); i++ )
+    {
+        IPrintLnBold( "TEST attached " + name + " " + enemy GetAttachModelName( i ) );
+    }
+    line = "";
+    for ( i = 0; i < count && IsDefined( enemy ); i++ )
+    {
+        bone = GetPartName( enemy.model, i );
+        point = enemy GetTagOrigin( bone );
+        if ( IsDefined( point ) )
+        {
+            // Tenths of an inch: forward, left, up.
+            offset = point - enemy.origin;
+            x = Int( VectorDot( offset, AnglesToForward( enemy.angles ) ) * 10 );
+            y = Int( VectorDot( offset, AnglesToRight( enemy.angles ) ) * -10 );
+            z = Int( VectorDot( offset, AnglesToUp( enemy.angles ) ) * 10 );
+            line += " " + bone + "=" + x + "," + y + "," + z;
+        }
+        if ( i % 5 == 4 || i == count - 1 )
+        {
+            IPrintLnBold( "TEST bones " + name + line );
+            line = "";
+            wait 0.05;
+        }
+    }
+}
+
+// The film for people to watch: real Relay fire at walking bears, then one scene per limb.
+// tools/game.py holds the trigger between "TEST fire" and "TEST hold".
+function fd_test_demo( origin, angles )
+{
+    self FreezeControls( false );
+    self EnableWeapons();
+    self.fd_aim = undefined;
+    self thread fd_demo_aim( angles );
+    self thread fd_demo_supply();
+    level.zombie_ai_limit = 4;
+
+    level.zombie_vars["zombie_spawn_delay"] = 0.3;
+
+    // Start each bear down the street, in plain view. From there it runs at the player by itself.
+    while ( GetAITeamArray( level.zombie_team ).size < 3 )
+    {
+        wait 0.1;
+    }
+    IPrintLn( "TEST film" );
+    wait 2;
+    IPrintLnBold( "Bears walking, running and sprinting in" );
+    end = GetTime() + 14000;
+    IPrintLn( "TEST fire" );
+    speeds = Array( "walk", "run", "sprint" );
+    side = -1;
+    while ( GetTime() < end )
+    {
+        self.fd_aim = undefined;
+        ready = [];
+        foreach ( ai in GetAITeamArray( level.zombie_team ) )
+        {
+            if ( !IsAlive( ai ) || !IS_TRUE( ai.zombie_init_done ) )
+            {
+                continue;
+            }
+            if ( !IS_TRUE( ai.fd_placed ) )
+            {
+                ai.fd_placed = true;
+                ai zombie_utility::set_zombie_run_cycle( speeds[side + 1] );
+                ai fd_demo_inside();
+                ai ForceTeleport( origin + VectorScale( AnglesToForward( angles ), 420 ) + VectorScale( AnglesToRight( angles ), side * 45 ), ( 0, angles[1] + 180, 0 ) );
+                side = ( side == 1 ? -1 : side + 1 );
+            }
+            ready[ready.size] = ai;
+        }
+        nearest = ArrayGetClosest( origin, ready, 330 );
+        if ( IsDefined( nearest ) )
+        {
+            self.fd_target = nearest;
+            self.fd_aim = "j_spine4";
+        }
+        wait 0.1;
+    }
+    IPrintLn( "TEST hold" );
+    level.zombie_ai_limit = 1;
+    foreach ( ai in GetAITeamArray( level.zombie_team ) )
+    {
+        ai DoDamage( ai.health + 100, ai.origin );
+    }
+    wait 1.5;
+
+    self fd_demo_shot( origin, angles, "Left arm", "j_elbow_le", 900 );
+    self fd_demo_shot( origin, angles, "Right arm", "j_elbow_ri", 900 );
+    self fd_demo_shot( origin, angles, "Leg", "j_knee_ri", 200 );
+    self fd_demo_shot( origin, angles, "Headshot", "j_head", 300 );
+
+    IPrintLnBold( "Grenade at the feet: a crawling bear" );
+    // A blast takes a limb only when it costs at least a tenth of the health, and the bear must live to crawl.
+    bear = self fd_demo_bear( origin, angles, 210, 1500 );
+    wait 1;
+    self MagicGrenadeType( GetWeapon( "frag_grenade" ), bear.origin + ( 0, 0, 6 ), ( 0, 0, 0 ), 0.05 );
+    wait 0.7;
+    fd_demo_report( "crawler", bear );
+    bear Unlink();
+    bear fd_demo_inside();
+    self.fd_target = bear;
+    self.fd_aim = "j_head";
+    wait 4;
+    if ( IsAlive( bear ) )
+    {
+        bear.health = 120;
+    }
+    self fd_demo_fire( bear, 4 );
+
+    IPrintLnBold( "Grenade in a group" );
+    level.zombie_ai_limit = 5;
+    self.fd_aim = undefined;
+    end = GetTime() + 9000;
+    while ( GetAITeamArray( level.zombie_team ).size < 5 && GetTime() < end )
+    {
+        wait 0.2;
+    }
+    side = -2;
+    foreach ( ai in GetAITeamArray( level.zombie_team ) )
+    {
+        spot = origin + VectorScale( AnglesToForward( angles ), 210 ) + VectorScale( AnglesToRight( angles ), side * 34 );
+        ai ForceTeleport( spot, ( 0, angles[1] + 180, 0 ) );
+        side++;
+    }
+    wait 0.6;
+    self MagicGrenadeType( GetWeapon( "frag_grenade" ), origin + VectorScale( AnglesToForward( angles ), 200 ) + ( 0, 0, 30 ), ( 0, 0, 0 ), 0.05 );
+    wait 4;
+    IPrintLn( "TEST demo done" );
+}
+
+// Keeps the sight on the chosen bone, or straight ahead when there is none.
+function fd_demo_aim( angles )
+{
+    self endon( "disconnect" );
+    weapon = GetWeapon( "fd_relay18" );
+    while ( true )
+    {
+        if ( IsDefined( self.fd_aim ) && IsDefined( self.fd_target ) )
+        {
+            point = self.fd_target GetTagOrigin( self.fd_aim );
+            if ( IsDefined( point ) )
+            {
+                // j_head sits in the neck, where a raised arm gets in the way.
+                lift = ( self.fd_aim == "j_head" ? 7 : 0 );
+                self SetPlayerAngles( VectorToAngles( point + ( 0, 0, lift ) - self GetEye() ) );
+            }
+        }
+        else
+        {
+            self SetPlayerAngles( angles );
+        }
+        if ( self GetWeaponAmmoClip( weapon ) < 6 )
+        {
+            self SetWeaponAmmoClip( weapon, 18 );
+        }
+        wait 0.05;
+    }
+}
+
+// Bears keep coming. An empty round would end and leave a long pause.
+function fd_demo_supply()
+{
+    self endon( "disconnect" );
+    while ( true )
+    {
+        level.zombie_total = 20;
+        wait 0.25;
+    }
+}
+
+// A zombie walks to its window first. This tells the game it is already in, so it goes for the player.
+function fd_demo_inside()
+{
+    self.find_flesh_struct_string = "find_flesh";
+    self.first_node = undefined;
+    self.got_to_entrance = true;
+    self zm_spawner::zombie_complete_emerging_into_playable_area();
+}
+
+function fd_demo_bear( origin, angles, away, health )
+{
+    bear = fd_test_next_zombie();
+    fd_test_pose( bear, origin + VectorScale( AnglesToForward( angles ), away ), angles[1] + 180 );
+    bear.maxhealth = health;
+    bear.health = health;
+    return bear;
+}
+
+function fd_demo_shot( origin, angles, caption, bone, health )
+{
+    bear = self fd_demo_bear( origin, angles, 120, health );
+    if ( bone == "j_head" )
+    {
+        level thread fd_demo_hits( bear );
+    }
+    self.fd_target = bear;
+    self.fd_aim = bone;
+    IPrintLnBold( caption );
+    wait 1.2;
+    self fd_demo_fire( bear, 3 );
+    fd_demo_report( caption, bear );
+    // Look at the whole bear for a moment, not at the bone that just left.
+    self.fd_aim = "j_spinelower";
+    wait 1.6;
+    fd_demo_report( caption + " later", bear );
+    if ( IsDefined( bear ) && IsAlive( bear ) )
+    {
+        self.fd_aim = "j_spine4";
+        bear.health = 60;
+        self fd_demo_fire( bear, 2 );
+    }
+    wait 1.8;
+    self.fd_aim = undefined;
+    if ( IsDefined( bear ) )
+    {
+        if ( IsAlive( bear ) )
+        {
+            bear DoDamage( bear.health + 100, bear.origin );
+        }
+        else
+        {
+            bear Delete();
+        }
+    }
+}
+
+function fd_demo_hits( bear )
+{
+    while ( IsDefined( bear ) )
+    {
+        bear waittill( "damage", amount, attacker, direction, point, type );
+        if ( IsDefined( bear ) )
+        {
+            weapon = attacker GetCurrentWeapon();
+            IPrintLn( "TEST hit " + type + " " + bear.damageLocation + " " + amount + " left " + bear.health + "/" + bear.maxhealth
+                + " popped " + IS_TRUE( bear.head_gibbed ) + " class " + weapon.weapClass + " starter " + ( weapon == level.start_weapon )
+                + " state " + ( IsDefined( bear.gib_state ) ? bear.gib_state : 0 ) );
+        }
+    }
+}
+
+// Fires until the bear loses a limb or falls. If the real trigger is not reaching the game, bullets are placed by script.
+function fd_demo_fire( bear, seconds )
+{
+    weapon = GetWeapon( "fd_relay18" );
+    before = ( IsDefined( bear.gib_state ) ? bear.gib_state : 0 );
+    clip = self GetWeaponAmmoClip( weapon );
+    fired = false;
+    IPrintLn( "TEST fire" );
+    start = GetTime();
+    while ( GetTime() - start < seconds * 1000 && IsDefined( bear ) && IsAlive( bear ) )
+    {
+        if ( self.fd_aim != "j_head" && ( IsDefined( bear.gib_state ) ? bear.gib_state : 0 ) != before )
+        {
+            break;
+        }
+        fired = fired || self GetWeaponAmmoClip( weapon ) != clip;
+        if ( !fired && GetTime() - start > 900 && IsDefined( bear GetTagOrigin( self.fd_aim ) ) )
+        {
+            MagicBullet( weapon, self GetEye(), bear GetTagOrigin( self.fd_aim ), self );
+        }
+        wait 0.1;
+    }
+    IPrintLn( "TEST hold" );
+}
+
+function fd_demo_report( name, bear )
+{
+    if ( !IsDefined( bear ) )
+    {
+        IPrintLn( "TEST result " + name + ": removed" );
+        return;
+    }
+    parts = "";
+    for ( i = 0; i < bear GetAttachSize(); i++ )
+    {
+        parts += " + " + bear GetAttachModelName( i );
+    }
+    IPrintLn( "TEST result " + name + ": " + fd_test_state( bear ) + parts );
 }

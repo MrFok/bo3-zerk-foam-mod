@@ -106,6 +106,22 @@ tactical = write('reload', blend((445,release),(1140,seat),(1370,spin*.78)),.65)
 empty = write('reload_empty', blend((445,release),(1140,seat),(1725,prime),(1870,spin*.9)),.65)
 
 
+def squeak(ms, pitch, bend):
+    """A squeezed toy: the reed jumps up, wobbles, then sags as the air runs out."""
+    t = np.arange(index(ms)) / index(ms)
+    freq = pitch * (1 + bend*np.sin(np.pi*np.minimum(t*1.5, 1)) - .3*t**2 + .012*np.sin(2*np.pi*ms*.034*t))
+    phase = 2*np.pi*np.cumsum(freq)/RATE
+    reed = sum(np.sin(k*phase)/k**1.25 for k in range(1, 7))
+    breath = band(np.random.default_rng(ms).standard_normal(len(t)), 1800, 7000)
+    return (reed + .22*breath) * np.minimum(t*22, 1) * (1-t)**.6
+
+
+# Every variant of one name has the same length, so a test can recognise it in game.
+for i, pitch in enumerate((980, 1120, 1260)):
+    write(f'squeak_{i+1}', squeak(270, pitch, .34), .42)
+    write(f'squeak_big_{i+1}', squeak(390, pitch*.72, .5), .5)
+
+
 def burst(kind, count, delay):
     return blend(*[(delay*i,banks[kind][i%4]) for i in range(count)])
 

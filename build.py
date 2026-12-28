@@ -16,8 +16,14 @@ MANIFEST = MOD / 'fd-sources.json'
 GDT = Path('source_data/fd_relay.gdt')
 SWAP_TEST = 'fd_swap_test'
 TEDDY = 'fd_teddy'
+FLUFF = 'fd_fluff'
+# plush/limbs.py cuts these from the bear: worn by the zombie, or thrown when a limb comes off.
+PARTS = ('body','head','torso','torso_rarmoff','torso_larmoff','legs','legs_rlegoff','legs_llegoff',
+         'loose_head','loose_larm','loose_rarm','loose_lleg','loose_rleg')
 SCRIPT = Path('scripts/zm/gametypes/_clientids.gsc')
 CLIENT = Path('scripts/zm/_zm_ffotd.csc')
+SQUEAKS = {'zmb_zombie_head_gib':'fd_squeak_big', 'zmb_death_gibs':'fd_squeak'}  # stock gore sound: ours
+ALIASES = Path('share/raw/sound/aliases/fd_relay.csv')
 STUFFING = ('fd/fx_stuffing_burst', 'fd/fx_stuffing_puff')
 BLOOD = dict(line.split() for line in (ROOT/'tools/blood.txt').read_text().splitlines()[1:])
 
@@ -54,6 +60,31 @@ def swap_test_gdt(stock):
     return f'{{\n\t"{SWAP_TEST}" ( "xmodel.gdf" )\n\t{{{data}}}\n}}\n'
 
 
+def models(zombie):
+    return [f'{TEDDY}_{part}' for part in PARTS] if zombie == TEDDY else [zombie]
+
+
+def parts_gdt(custom):
+    """The bear's own settings again for every part, and its fur settings again for the fluff."""
+    def entry(name, kind):
+        body = re.search(rf'"{name}" \( "{kind}\.gdf" \)\s*\{{([^{{}}]*)\}}', custom)
+        if not body:
+            raise ValueError(f'Cannot find {name} in {GDT}')
+        return body[1]
+    text = ''
+    for name, kind in [(f'{TEDDY}_{s}', 'image') for s in 'cgns'] + [(TEDDY, 'material')]:
+        text += f'\t"{name.replace(TEDDY, FLUFF)}" ( "{kind}.gdf" )\n\t{{{entry(name, kind).replace(TEDDY, FLUFF)}}}\n'
+    whole = entry(TEDDY, 'xmodel')
+    for name in models(TEDDY):
+        data = whole.replace(TEDDY+'.xmodel_bin', name+'.xmodel_bin')
+        if 'loose_' in name:  # a thrown limb bounces and needs simple collision, like the stock ones
+            data = re.sub(r'\t*"(hitBoxModel|usage_zombie_body)" "[^"]*"\r?\n', '', data)
+            data += '\t"physicsPreset" "gib"\n\t\t"BulletCollisionLOD" "LOD7"\n' + ''.join(
+                f'\t\t"autogenLod{i}" "1"\n\t\t"autogenLod{i}Percent" "{p}"\n' for i, p in ((4, 8), (5, 4), (6, 2), (7, 1))) + '\t'
+        text += f'\t"{name}" ( "xmodel.gdf" )\n\t{{{data}}}\n'
+    return '{\n'+text+'}\n'
+
+
 def add_starting_rifle(source, test=None, zombie=None):
     anchor = re.compile(r'(?m)^([ \t]*)callback::on_connect\(\s*&on_player_connect\s*\);[ \t]*$')
     if (len(anchor.findall(source)) != 1 or '#namespace clientids;' not in source
@@ -65,10 +96,12 @@ def add_starting_rifle(source, test=None, zombie=None):
     extra = (ROOT/'tools/testmode.gsc').read_text().replace('FD_TEST_MODE', test) if test else ''
     using = '#using scripts\\zm\\_zm_weapons;\n'
     if test:
-        using += '#using scripts\\shared\\ai\\systems\\gib;\n'
+        using += '#using scripts\\shared\\ai\\systems\\gib;\n#using scripts\\zm\\_zm_spawner;\n'
+    if test or zombie:
+        using += '#using scripts\\shared\\ai\\zombie_utility;\n'
     if zombie:
         using += '#using scripts\\shared\\spawner_shared;\n'
-        assets = [('model', zombie)] + [('fx', fx) for fx in STUFFING]
+        assets = [('model', m) for m in models(zombie)] + [('fx', fx) for fx in STUFFING]
         precache = ''.join(f'#precache( "{kind}", "{name}" );\n' for kind, name in assets)
         source = source.replace('#namespace clientids;', precache+'\n#namespace clientids;')
         extra += (ROOT/'tools/zombies.gsc').read_text().replace('FD_ZOMBIE_MODEL', zombie)
@@ -76,12 +109,12 @@ def add_starting_rifle(source, test=None, zombie=None):
     return using+source+'\n'+(ROOT/'tools/register.gsc').read_text()+extra
 
 
-def client_script(stock, test=None):
+def client_script(stock, test=None, zombie=None):
     """The stock client hook is empty. Refuse to replace one that is not."""
     if re.sub(r'\s', '', stock) != '#namespacezm_ffotd;functionmain_start(){}functionmain_end(){}':
         raise ValueError(f'{CLIENT} is no longer empty. Merge tools/client.csc by hand.')
     names = ['client.csc', 'stuffing.gsc'] + ['testmode.csc']*bool(test)
-    return ''.join((ROOT/'tools'/name).read_text() for name in names)
+    return ''.join((ROOT/'tools'/name).read_text() for name in names).replace('FD_ZOMBIE_MODEL', zombie or '')
 
 
 def plan(tools, test=None, zombie=None):
@@ -97,20 +130,27 @@ def plan(tools, test=None, zombie=None):
     if zombie == TEDDY:
         for name in ('.XMODEL_BIN','_c.tga','_g.tga','_s.tga','_n.tga'):
             data[Path('model_export/fd')/(TEDDY+name)] = (ROOT/'plush'/(TEDDY+name)).read_bytes()
+        for file in [m+'.XMODEL_BIN' for m in models(TEDDY)] + [f'{FLUFF}_{s}.tga' for s in 'cgns']:
+            data[Path('model_export/fd')/file] = (ROOT/'plush'/file).read_bytes()
     for asset in list(data):
         if asset.suffix == '.tga':
             out = io.BytesIO()
             with Image.open(io.BytesIO(data.pop(asset))) as atlas:
                 atlas.save(out, format='TIFF')
             data[asset.with_suffix('.tif')] = out.getvalue()
+    if zombie == TEDDY:
+        data[Path('source_data/fd_teddy_parts.gdt')] = parts_gdt(data[GDT].decode()).replace('.tga"', '.tif"').encode()
     data[GDT] = data[GDT].replace(b'.tga"', b'.tif"')
     data[GDT] = combine_gdt(base.read_text(encoding='utf-8-sig'), data[GDT].decode()).encode()
     data[MOD/SCRIPT] = add_starting_rifle(script.read_text(encoding='utf-8-sig'), test, zombie).encode()
     if zombie:
         zone = MOD/'zone_source/zm_mod.zone'
-        lines = data[zone].decode().splitlines() + [f'scriptparsetree,{CLIENT.as_posix()}', *('fx,'+fx for fx in (*STUFFING, *BLOOD)), 'xmodel,'+zombie, '']
+        lines = data[zone].decode().splitlines() + [f'scriptparsetree,{CLIENT.as_posix()}', *('fx,'+fx for fx in (*STUFFING, *BLOOD)), *('xmodel,'+m for m in models(zombie)), '']
+        rows = data[ALIASES].decode().splitlines()
+        rows += [stock+row[len(ours):] for stock, ours in SQUEAKS.items() for row in rows if row.startswith(ours+',')]
+        data[ALIASES] = '\r\n'.join([*rows, '']).encode()
         stock = (tools/'share/raw'/CLIENT).read_text(encoding='utf-8-sig')
-        data[MOD/CLIENT] = client_script(stock, test).encode()
+        data[MOD/CLIENT] = client_script(stock, test, zombie).encode()
         for name, kind in BLOOD.items():  # same name inside the mod, so stock guns puff stuffing too
             data[MOD/'fx'/(name+'.efx')] = data[Path(f'share/raw/fx/fd/fx_stuffing_{kind}.efx')]
         data[zone] = '\r\n'.join(lines).encode()
@@ -180,7 +220,7 @@ def verify_zone(mod, zombie=None):
     required.update('image,fd_relay18_'+suffix for suffix in 'cgns')
     required.update('tracer,fd_'+kind for kind in ('elite','light','mega'))
     if zombie:
-        required.update({'xmodel,'+zombie, f'scriptparsetree,{CLIENT.as_posix()}', *('fx,'+fx for fx in (*STUFFING, *BLOOD))})
+        required.update({*('xmodel,'+m for m in models(zombie)), f'scriptparsetree,{CLIENT.as_posix()}', *('fx,'+fx for fx in (*STUFFING, *BLOOD))})
     missing = required.difference(assets)
     if missing:
         raise RuntimeError('Missing linked assets: '+', '.join(sorted(missing)))
@@ -200,7 +240,7 @@ def main():
     parser.add_argument('--tools', type=Path)
     parser.add_argument('--game', type=Path,default=DEFAULT)
     parser.add_argument('--action',choices=['check','stage','link'],default='check')
-    parser.add_argument('--test',nargs='?',const='view',choices=['view','limbs','gore','show'],
+    parser.add_argument('--test',nargs='?',const='view',choices=['view','limbs','gore','show','extras','pose','demo'],
                         help='include tools/testmode.gsc; never release this build')
     parser.add_argument('--zombie-model',type=str.lower,help=f'xmodel that replaces every normal zombie: {TEDDY}, or {SWAP_TEST} for a painted stand-in')
     args = parser.parse_args()
