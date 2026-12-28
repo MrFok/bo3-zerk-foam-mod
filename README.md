@@ -1,5 +1,7 @@
 # Zerk Relay-18 · BO3 Zombies
 
+[Ripper Hatchet for Zombies](hatchet/README.md) · [Zerk Range gameplay](Ripper-Hatchet-Wrench-BO3.mp4)
+
 [Editable Blender scene](Zerk-Relay-18.blend) · [Receiver close-up](Zerk-Receiver.png) · [Firing and reload preview](Relay-18.mp4) · [Compare darts](Dart-comparison.mp3) · [Model and rig](rifle/README.md)
 
 ![Zerk Relay-18 studio render](Zerk-Product.png)
