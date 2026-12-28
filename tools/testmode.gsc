@@ -265,7 +265,7 @@ function fd_test_sounds()
     {
         ai DoDamage( ai.health + 100, ai.origin );
     }
-    foreach ( name in Array( "zmb_zombie_head_gib", "fd_squeak_big", "zmb_death_gibs", "fd_squeak", "zmb_health_lowhealth_enter" ) )
+    foreach ( name in Array( "zmb_zombie_head_gib", "fd_fluff_head", "zmb_death_gibs", "fd_fluff_limb", "zmb_health_lowhealth_enter" ) )
     {
         IPrintLnBold( "TEST sound " + name + " ms " + SoundGetPlaybackTime( name ) );
     }
@@ -459,7 +459,12 @@ function fd_test_demo( origin, angles )
     self fd_demo_shot( origin, angles, "Left arm", "j_elbow_le", 900 );
     self fd_demo_shot( origin, angles, "Right arm", "j_elbow_ri", 900 );
     self fd_demo_shot( origin, angles, "Leg", "j_knee_ri", 200 );
-    self fd_demo_shot( origin, angles, "Headshot", "j_head", 300 );
+    // A body shot can kill first, so go on until a head pops.
+    level.fd_popped = undefined;
+    for ( i = 0; i < 3 && !IS_TRUE( level.fd_popped ); i++ )
+    {
+        self fd_demo_shot( origin, angles, "Headshot", "j_head", 300 );
+    }
 
     IPrintLnBold( "Grenade at the feet: a crawling bear" );
     // A blast takes a limb only when it costs at least a tenth of the health, and the bear must live to crawl.
@@ -497,6 +502,24 @@ function fd_test_demo( origin, angles )
     wait 0.6;
     self MagicGrenadeType( GetWeapon( "frag_grenade" ), origin + VectorScale( AnglesToForward( angles ), 200 ) + ( 0, 0, 30 ), ( 0, 0, 0 ), 0.05 );
     wait 4;
+
+    IPrintLnBold( "Bears attacking" );
+    level.zombie_ai_limit = 2;
+    self.fd_aim = undefined;
+    end = GetTime() + 12000;
+    while ( GetTime() < end )
+    {
+        foreach ( ai in GetAITeamArray( level.zombie_team ) )
+        {
+            if ( IsAlive( ai ) && IS_TRUE( ai.zombie_init_done ) && !IS_TRUE( ai.fd_placed ) )
+            {
+                ai.fd_placed = true;
+                ai fd_demo_inside();
+                ai ForceTeleport( origin + VectorScale( AnglesToForward( angles ), 150 ), ( 0, angles[1] + 180, 0 ) );
+            }
+        }
+        wait 0.1;
+    }
     IPrintLn( "TEST demo done" );
 }
 
@@ -604,6 +627,10 @@ function fd_demo_hits( bear )
         if ( IsDefined( bear ) )
         {
             weapon = attacker GetCurrentWeapon();
+            if ( IS_TRUE( bear.head_gibbed ) )
+            {
+                level.fd_popped = true;
+            }
             IPrintLn( "TEST hit " + type + " " + bear.damageLocation + " " + amount + " left " + bear.health + "/" + bear.maxhealth
                 + " popped " + IS_TRUE( bear.head_gibbed ) + " class " + weapon.weapClass + " starter " + ( weapon == level.start_weapon )
                 + " state " + ( IsDefined( bear.gib_state ) ? bear.gib_state : 0 ) );

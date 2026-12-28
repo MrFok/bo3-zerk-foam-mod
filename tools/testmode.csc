@@ -17,7 +17,7 @@ function autoexec fd_test_client()
 function fd_test_played()
 {
     report = "";
-    foreach ( name in Array( "zmb_zombie_head_gib", "fd_squeak_big", "zmb_death_gibs", "fd_squeak" ) )
+    foreach ( name in Array( "zmb_zombie_head_gib", "fd_fluff_head", "zmb_death_gibs", "fd_fluff_limb" ) )
     {
         id = PlaySound( 0, name, GetLocalPlayers()[0].origin );
         start = GetRealTime();

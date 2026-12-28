@@ -133,7 +133,7 @@ class TestMod(unittest.TestCase):
         self.assertEqual(parts.count('{'),parts.count('}'))
         self.assertEqual(parts.count('"physicsPreset" "gib"'),5)
         self.assertNotIn('fd_test',server+client)
-        for stock,ours in build.SQUEAKS.items():
+        for stock,ours in build.PLUSH_SOUNDS.items():
             self.assertNotIn(stock,plain)  # the rifle-only build keeps the stock sounds
             self.assertEqual(data[build.ALIASES].decode().count(f'\n{stock},'),plain.count(f'\n{ours},'))
         for effect in (*build.STUFFING,*build.BLOOD):

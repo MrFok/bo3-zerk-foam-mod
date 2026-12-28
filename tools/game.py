@@ -46,11 +46,15 @@ def shot(path):
     lo_hi = im.convert('L').getextrema()
     return f'{title!r} {w}x{ht}@{x},{y} ok={ok} brightness={lo_hi} -> {path}'
 
-def errors(log, since):
-    if not log.exists() or log.stat().st_mtime < since: return ''
-    text = log.read_text(encoding='latin-1')
-    i = text.find('script error *')
-    return text[max(0, i-200):i+900] if i >= 0 else ''
+def errors(text, ours=('_clientids.gsc', '_zm_ffotd.csc')):
+    """Script errors with one of our files in the call stack, and the files behind the rest: custom maps bring their own errors."""
+    mine, other = [], {}
+    for block in text.split('* script error *')[1:]:
+        block = block.split('*'*36)[0][:1500]
+        files = re.findall(r"file '([^']+)'", block)
+        if any(f.endswith(ours) for f in files): mine.append(block)
+        else: other[files[0] if files else 'unknown'] = other.get(files[0] if files else 'unknown', 0)+1
+    return mine, other
 
 def key(vk, hold=.08):
     ws = windows()
@@ -82,6 +86,7 @@ def main():
     p = argparse.ArgumentParser(); p.add_argument('action', choices=['start', 'shot', 'stop', 'status', 'key', 'run'])
     p.add_argument('--game', type=Path, required=True); p.add_argument('--work', type=Path, required=True)
     p.add_argument('--steam', default=r'C:\Program Files (x86)\Steam\steam.exe'); p.add_argument('--mod', default='')
+    p.add_argument('--developer', type=int, default=2, help='2 ends the match at any script error, also one in the map itself')
     p.add_argument('--map', default='zm_zod'); p.add_argument('--pos', default='-1600,120'); p.add_argument('--size', default='1280x720')
     p.add_argument('--fps', type=int, default=0, help='frame cap for this run only; 30 with --record, or the game starves the recorder'); p.add_argument('--every', type=float, default=5); p.add_argument('--count', type=int, default=1); p.add_argument('--extra', default=''); p.add_argument('--seconds', type=int, default=150); p.add_argument('--record', type=Path, help='film the game window and its sound to this mp4; the game stays too quiet to hear'); p.add_argument('--from', dest='begin', default='TEST ready', help='with --record: start filming once the game log shows this text'); p.add_argument('--until', default='', help='stop early once the game log shows this text'); p.add_argument('--sound', action='store_true', help='do not mute the game'); p.add_argument('--click', action='store_true', help='left click before each capture; skips the intro movie'); p.add_argument('--vk', type=lambda v: int(v, 0), default=0x0D)
     a = p.parse_args(); ini = a.game/'players/config.ini'; back = a.work/'players-backup'; volume = a.work/'volume.txt'
@@ -89,14 +94,14 @@ def main():
         # start, capture until the time is up or the first script error, then always close and restore
         base = [sys.executable, '-B', __file__]; common = ['--game', str(a.game), '--work', str(a.work)]
         a.work.mkdir(parents=True, exist_ok=True); began = time.time()
-        subprocess.run([*base, 'start', *common, '--steam', a.steam, '--mod', a.mod, '--map', a.map, f'--pos={a.pos}', '--size', a.size, '--fps', str(a.fps or 30*bool(a.record)), f'--extra={a.extra}', *['--sound']*a.sound], check=True)
+        subprocess.run([*base, 'start', *common, '--steam', a.steam, '--mod', a.mod, '--map', a.map, f'--pos={a.pos}', '--developer', str(a.developer), '--size', a.size, '--fps', str(a.fps or 30*bool(a.record)), f'--extra={a.extra}', *['--sound']*a.sound], check=True)
         log, seen, film = a.game/'console_mp.log', False, None
         text = lambda: log.read_text(encoding='latin-1') if log.exists() and log.stat().st_mtime >= began else ''
         try:
             while time.time()-began < a.seconds:
                 time.sleep(.1 if film else a.every)
                 if pids(): seen = True
-                elif seen: print('GAME CLOSED OR CRASHED'); break
+                elif seen: print('GAME CLOSED OR CRASHED' if 'Common Initialization Complete' in text() else 'CRASHED WHILE STARTING'); break
                 if film:  # the test script says when to hold the trigger down
                     script = text(); trigger(script.rfind('TEST fire') > script.rfind('TEST hold'))
                 elif a.record and a.begin in text() and windows():
@@ -107,16 +112,16 @@ def main():
                     film = record.Film(windows()[0][0], pids()[0], a.record); print('filming', a.record, flush=True)
                 elif not a.sound: mute(True)
                 if windows() and not film:
-                    if a.click: click()
+                    if a.click and 'Common Initialization Complete' in text(): click()  # the start itself needs no clicks
                     print(round(time.time()-began), shot(a.work/f'shot-{time.strftime("%H%M%S")}-{int(time.time()*10)%10}.png').split('->')[-1], flush=True)
-                bad = errors(log, began)
-                if bad: print('FIRST SCRIPT ERROR\n'+bad); break
+                bad = errors(text())[0]
+                if bad: print('FIRST SCRIPT ERROR\n'+bad[0]); break
                 if a.until and a.until in text(): print('DONE', a.until); break
         finally:
             if film:
                 try: film.stop(gain=1/record.QUIET)
                 except Exception as e: print('FILM FAILED', repr(e)); film = None
-            if log.exists() and log.stat().st_mtime >= began: shutil.copy2(log, a.work/'console_mp.log')
+            if log.exists() and log.stat().st_mtime >= began: shutil.copy2(log, a.work/'console_mp.log'); print('script errors outside our files:', errors(text())[1] or 'none')
             subprocess.run([*base, 'stop', *common])
             if film: print('film', film.save())
     elif a.action == 'start':
@@ -129,7 +134,7 @@ def main():
             t, n = re.subn(rf'(?m)^{k} = "[^"]*"', f'{k} = "{v}"', t)
             if n != 1: sys.exit(f'{k} not found in config.ini')
         ini.write_text(t, encoding='utf-8')
-        args = (['+set', 'fs_game', a.mod] if a.mod else []) + ['+set', 'developer', '2', '+set', 'logfile', '2'] + a.extra.split() + ['+devmap', a.map]
+        args = (['+set', 'fs_game', a.mod] if a.mod else []) + ['+set', 'developer', str(a.developer), '+set', 'logfile', '2'] + a.extra.split() + ['+devmap', a.map]
         subprocess.Popen([a.steam, '-applaunch', '311210', *args]); print('launched', args)
         end = time.time()+90
         while not a.sound and time.time() < end and not mute(True): time.sleep(.2)
@@ -155,6 +160,8 @@ def main():
         end = time.time()+30
         while pids() and time.time() < end: time.sleep(1)
         if pids(): sys.exit('Still running; settings not restored.')
+        marker = a.game/'blackops3.start'  # empty file left by a crash; it makes the next start stop at a Safe Mode question
+        if marker.exists() and not marker.stat().st_size: marker.unlink()
         if back.exists():
             for f in back.rglob('*'):
                 if f.is_file():

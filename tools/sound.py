@@ -106,20 +106,72 @@ tactical = write('reload', blend((445,release),(1140,seat),(1370,spin*.78)),.65)
 empty = write('reload_empty', blend((445,release),(1140,seat),(1725,prime),(1870,spin*.9)),.65)
 
 
-def squeak(ms, pitch, bend):
-    """A squeezed toy: the reed jumps up, wobbles, then sags as the air runs out."""
-    t = np.arange(index(ms)) / index(ms)
-    freq = pitch * (1 + bend*np.sin(np.pi*np.minimum(t*1.5, 1)) - .3*t**2 + .012*np.sin(2*np.pi*ms*.034*t))
-    phase = 2*np.pi*np.cumsum(freq)/RATE
-    reed = sum(np.sin(k*phase)/k**1.25 for k in range(1, 7))
-    breath = band(np.random.default_rng(ms).standard_normal(len(t)), 1800, 7000)
-    return (reed + .22*breath) * np.minimum(t*22, 1) * (1-t)**.6
+cotton = np.random.default_rng(7)
+
+
+def puff(ms, lo, hi, attack=12, decay=70):
+    """A soft breath of cotton."""
+    t = np.arange(index(ms)) / 48
+    x = band(cotton.standard_normal(len(t)), lo, hi) * np.minimum(t/attack, 1) * np.exp(-t/decay)
+    return scale(x * np.minimum((t[-1]-t)*.2, 1))
+
+
+def rip(ms, stitches):
+    """Stitches letting go one after another."""
+    t = np.arange(index(10)) / 48
+    return scale(blend((ms+10, np.zeros(1)), *[
+        (at, cotton.uniform(.4, 1) * band(cotton.standard_normal(len(t)), 1200, 5200) * np.exp(-t/1.8))
+        for at in np.sort(cotton.uniform(0, 1, stitches)**1.3) * ms]))
+
+
+def thump(ms, freq):
+    """A pillow landing."""
+    t = np.arange(index(ms)) / RATE
+    body = np.sin(2*np.pi*freq*t*(1 - .25*t/t[-1])) * np.exp(-t/.038) * np.minimum(t*400, 1)
+    return scale(body + .35*band(cotton.standard_normal(len(t)), 150, 900) * np.exp(-t/.03))
+
+
+def soften(x, floor=.02):
+    """Same loudness for every plush sound. Parts below the floor do not count."""
+    loud = x[np.abs(x) > floor*np.abs(x).max()]
+    return np.clip(x * .07/np.sqrt((loud**2).mean()), -.89, .89)
 
 
 # Every variant of one name has the same length, so a test can recognise it in game.
-for i, pitch in enumerate((980, 1120, 1260)):
-    write(f'squeak_{i+1}', squeak(270, pitch, .34), .42)
-    write(f'squeak_big_{i+1}', squeak(390, pitch*.72, .5), .5)
+for i, r in enumerate((1, .92, 1.09)):
+    for name, x in (
+            ('limb', blend((0, .55*rip(120, 34)), (70, puff(300, 350*r, 3200*r)), (75, .7*thump(140, 120*r)))),
+            ('head', blend((0, .6*rip(150, 48)), (95, thump(200, 95*r)), (95, puff(480, 250*r, 3800*r, 8, 120)),
+                           (300, .3*puff(420, 500*r, 2600*r, 90, 130)))),
+            ('death', blend((0, .7*puff(260, 300*r, 2400*r, 30, 80)), (330, thump(230, 80*r)),
+                            (335, .7*puff(420, 220*r, 2000*r, 6, 100)), (620, .4*thump(160, 100*r))))):
+        x = soften(x)
+        write(f'fluff_{name}_{i+1}', x, np.abs(x).max())
+
+
+def hum(notes, pitch, ms=190):
+    """A cartoon bear humming a little tune: closed mouth, open on the last note. Notes are semitones above pitch."""
+    closed, wide = [(260, 3, 1), (1000, 8, .08)], [(760, 4, 1), (1300, 6, .8), (2700, 8, .25)]
+    tune = []
+    for i, step in enumerate(notes):
+        last = i == len(notes)-1
+        long = ms * (1.7 if last else 1)
+        u = np.linspace(0, 1, int(long*RATE/1000))
+        freq = pitch * 2**(step/12) * np.interp(u, [0, .2, 1], [.94, 1, .98]) * (1 + .012*np.sin(2*np.pi*5.5*u*long/1000)*u)
+        phase = 2*np.pi*np.cumsum(freq)/RATE
+        reed = sum(np.sin(k*phase)*(k*freq < 9000)/k**1.7 for k in range(1, 26))
+        note = sum(g*lfilter(*iirpeak(hz, q, fs=RATE), reed) for hz, q, g in (wide if last else closed))
+        tune += [note * np.minimum(u*12, 1) * np.minimum((1-u)*6, 1), np.zeros(int(.025*RATE))]
+    return soften(np.concatenate(tune), .05)
+
+
+# The voice of the bears. Another voice only has to write these same files.
+for name, tunes in {
+        'walk': [hum([0, 4, 7], 236), hum([7, 4, 5, 0], 236), hum([0, 0, 5], 262), hum([5, 2, 0], 247), hum([0, 2, 4, 7], 220)],
+        'run': [hum([0, 5], 311, 120), hum([5, 7], 311, 120), hum([0, 4], 330, 120)],
+        'attack': [hum([0, 9], 350, 90), hum([0, 7], 370, 90), hum([2, 9], 330, 90)]}.items():
+    for i, x in enumerate(tunes):
+        write(f'bear_{name}_{i+1}', x, np.abs(x).max())
 
 
 def burst(kind, count, delay):

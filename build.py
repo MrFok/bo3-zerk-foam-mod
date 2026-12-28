@@ -3,10 +3,13 @@ import argparse
 import hashlib
 import io
 import json
+import math
 import os
 import re
 import subprocess
 import sys
+import wave as wavmodule
+from array import array
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -22,7 +25,13 @@ PARTS = ('body','head','torso','torso_rarmoff','torso_larmoff','legs','legs_rleg
          'loose_head','loose_larm','loose_rarm','loose_lleg','loose_rleg')
 SCRIPT = Path('scripts/zm/gametypes/_clientids.gsc')
 CLIENT = Path('scripts/zm/_zm_ffotd.csc')
-SQUEAKS = {'zmb_zombie_head_gib':'fd_squeak_big', 'zmb_death_gibs':'fd_squeak'}  # stock gore sound: ours
+PLUSH_SOUNDS = {  # stock sound: ours
+    'zmb_zombie_head_gib':'fd_fluff_limb', 'zmb_death_gibs':'fd_fluff_limb', 'zmb_vocals_zombie_death':'fd_fluff_death',
+    'prj_bullet_impact_headshot_helmet_nodie_2d':'fd_fluff_head'}  # the wet splash of every killing headshot
+VOICE = 'zmb_vocals_zombie_'  # groans
+PLUSH_SOUNDS.update({VOICE+kind:'fd_bear_walk' for kind in ('ambient','ambient_loud','crawler','teardown','taunt',*(f'taunt_v{i}' for i in range(1,10)))})
+PLUSH_SOUNDS.update({VOICE+kind:'fd_bear_run' for kind in ('sprint','close','pain','electrocute')})
+PLUSH_SOUNDS.update({name:'fd_bear_attack' for name in (VOICE+'attack_melee',VOICE+'behind','zmb_attack_fast','zmb_attack_med','zmb_attack_slow','zmb_attack_slow_low')})
 ALIASES = Path('share/raw/sound/aliases/fd_relay.csv')
 STUFFING = ('fd/fx_stuffing_burst', 'fd/fx_stuffing_puff')
 BLOOD = dict(line.split() for line in (ROOT/'tools/blood.txt').read_text().splitlines()[1:])
@@ -117,7 +126,21 @@ def client_script(stock, test=None, zombie=None):
     return ''.join((ROOT/'tools'/name).read_text() for name in names).replace('FD_ZOMBIE_MODEL', zombie or '')
 
 
-def plan(tools, test=None, zombie=None):
+def pitch(i):
+    return round(400*1.1**i)
+
+
+def tone(i):
+    """A beep whose pitch tells which stock sound played."""
+    wave = array('h', (round(9000*math.sin(2*math.pi*pitch(i)*n/48000)) for n in range(14400)))
+    out = io.BytesIO()
+    with wavmodule.open(out, 'wb') as file:
+        file.setparams((1, 2, 48000, 0, 'NONE', ''))
+        file.writeframes(wave.tobytes())
+    return out.getvalue()
+
+
+def plan(tools, test=None, zombie=None, tones=()):
     from PIL import Image
     base = tools/'source_data/smg_standard.gdt'
     script = tools/'share/raw'/SCRIPT
@@ -147,7 +170,11 @@ def plan(tools, test=None, zombie=None):
         zone = MOD/'zone_source/zm_mod.zone'
         lines = data[zone].decode().splitlines() + [f'scriptparsetree,{CLIENT.as_posix()}', *('fx,'+fx for fx in (*STUFFING, *BLOOD)), *('xmodel,'+m for m in models(zombie)), '']
         rows = data[ALIASES].decode().splitlines()
-        rows += [stock+row[len(ours):] for stock, ours in SQUEAKS.items() for row in rows if row.startswith(ours+',')]
+        rows += [stock+row[len(ours):] for stock, ours in PLUSH_SOUNDS.items() if stock not in tones for row in rows if row.startswith(ours+',')]
+        shape = next(row for row in rows if row.startswith('fd_fluff_limb,'))
+        for i, name in enumerate(tones):
+            data[Path(f'sound_assets/fd/tone_{i}.wav')] = tone(i)
+            rows.append(shape.replace('fd_fluff_limb,', name+',', 1).replace('fluff_limb_1.wav', f'tone_{i}.wav'))
         data[ALIASES] = '\r\n'.join([*rows, '']).encode()
         stock = (tools/'share/raw'/CLIENT).read_text(encoding='utf-8-sig')
         data[MOD/CLIENT] = client_script(stock, test, zombie).encode()
@@ -185,7 +212,7 @@ def verify_and_write(root,data,previous):
             target.write_bytes(content)
 
 
-def compile_mod(tools, zombie=None):
+def compile_mod(tools, zombie=None, tones=()):
     env = dict(os.environ, TA_GAME_PATH=str(tools)+os.sep, TA_TOOLS_PATH=str(tools)+os.sep,
                TA_LOCAL_ASSET_CACHE=str(tools/'share/assetconvert')+os.sep)
     linker = tools/'bin/linker_modtools.exe'
@@ -209,10 +236,10 @@ def compile_mod(tools, zombie=None):
         cached = re.search(rf'Linking "{phase}" .*: unchanged\.\.\.done:', output)
         if not file.exists() or not file.stat().st_size or (file.stat().st_mtime_ns == before and not cached):
             raise RuntimeError(f'No fresh fastfile at {file}. Inspect {log}.')
-    verify_zone(tools/MOD, zombie)
+    verify_zone(tools/MOD, zombie, tones)
 
 
-def verify_zone(mod, zombie=None):
+def verify_zone(mod, zombie=None, tones=()):
     assets = (mod/'zone_source/all/assetlist/zm_mod.csv').read_text().splitlines()
     required = {'weapon,fd_relay18','xmodel,fd_relay18_view','xmodel,fd_relay18_world',
                 'xanim,vm_ap9_reload','xanim,vm_ap9_reload_empty',
@@ -227,7 +254,7 @@ def verify_zone(mod, zombie=None):
     bank = mod/'zone/snd/all/zm_mod.all.sabl'
     with bank.open('rb') as stream:
         header = stream.read(24)
-    count = len(list((ROOT/'bo3/sound_assets/fd').glob('*.wav')))
+    count = len(list((ROOT/'bo3/sound_assets/fd').glob('*.wav'))) + len(tones)
     if header[:4] != b'2UX#' or int.from_bytes(header[20:24],'little') != count:
         raise RuntimeError(f'Expected {count} sound entries in {bank}')
     if not (mod/'zone/zm_mod.xpak').stat().st_size:
@@ -243,7 +270,10 @@ def main():
     parser.add_argument('--test',nargs='?',const='view',choices=['view','limbs','gore','show','extras','pose','demo'],
                         help='include tools/testmode.gsc; never release this build')
     parser.add_argument('--zombie-model',type=str.lower,help=f'xmodel that replaces every normal zombie: {TEDDY}, or {SWAP_TEST} for a painted stand-in')
+    parser.add_argument('--tones',type=str.split,default=[],help='test builds: stock sound names, each replaced by a beep of its own pitch, to find out which one plays')
     args = parser.parse_args()
+    if args.tones and not (args.test and args.zombie_model):
+        parser.error('--tones needs --test and --zombie-model')
     if args.zombie_model and not re.fullmatch(r'\w+', args.zombie_model):
         parser.error('--zombie-model must be an xmodel name')
     game = args.game.resolve()
@@ -253,7 +283,9 @@ def main():
         raise FileNotFoundError('Steam Mod Tools (455130) linker missing under '+', '.join(map(str,roots)))
     if not (tools/'gdtdb/gdtdb.exe').is_file():
         raise FileNotFoundError(tools/'gdtdb/gdtdb.exe')
-    data = plan(tools, args.test, args.zombie_model)
+    data = plan(tools, args.test, args.zombie_model, args.tones)
+    for i, name in enumerate(args.tones):
+        print(f'{pitch(i)} Hz {name}')
     print(f'{len(data)} inputs ready under {tools}')
     if args.action == 'check':
         return
@@ -261,7 +293,7 @@ def main():
         raise FileNotFoundError(game/'BlackOps3.exe')
     stage(tools,data)
     if args.action == 'link':
-        compile_mod(tools, args.zombie_model)
+        compile_mod(tools, args.zombie_model, args.tones)
         if game != tools:
             zone = tools/MOD/'zone'
             files = {p.relative_to(tools):p.read_bytes() for p in zone.rglob('*') if p.is_file()}
