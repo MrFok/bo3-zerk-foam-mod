@@ -62,6 +62,8 @@ def rifle(upgraded=False):
         attrs.update(zip(RANGES, (100, 101, 1000, 1001, 1500, 1501)))
         attrs.update(dict.fromkeys(DAMAGE, 175))
         attrs.update(locHead=4,
+                     adsUpAnim='vm_ap9_ads_hybrid_upper_up', adsDownAnim='vm_ap9_ads_hybrid_upper_down',
+                     adsFireAnim='vm_ap9_fire_ads_hybrid', adsLastShotAnim='vm_ap9_fire_ads_hybrid',
                      adsTransInTime=0.18, adsTransOutTime=0.18, sprintOutTime=0.21,
                      adsZoom1_focalLength=30, adsZoom2_focalLength=30, adsZoom3_focalLength=30)
         for stance in ('ads', 'hip'):
@@ -195,9 +197,11 @@ def aliases():
             for i in range(1,4):
                 cue(kind+'_hit',kind+'_hit_'+str(i),66)
             cue(kind+'_pass',kind+'_pass',64)
-        for action in ['empty','reload','reload_empty']:
+        cue('empty','empty',67)
+        cue('empty_plr','empty',73,True)
+        for action in ('reload','reload_empty'):
             cue(action,action,67)
-            cue(action+'_plr',action,73,True)
+            cue(action+'_plr',action,76,True)
         cue('spin','spin',73,True)
 
 

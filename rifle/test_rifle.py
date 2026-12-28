@@ -12,6 +12,26 @@ from build import HERE, generate, pitch_matrix, rig, verify, xm
 
 
 class AssetTests(unittest.TestCase):
+    def test_relay_handguard_normals(self):
+        for suffix in ("", "_upgraded"):
+            for kind in ("view", "world"):
+                path = HERE / "relay24" / f"fd_relay18{suffix}_{kind}.XMODEL_BIN"
+                model = xm.Model.FromFile_Bin(str(path))
+                shell = next(mesh for mesh in model.meshes if mesh.name == "shell")
+                xyz = np.asarray([v.offset for v in shell.verts])
+                faces = xyz[[[v.vertex for v in f.indices] for f in shell.faces]]
+                # Sample the flat outer molding, excluding the bevel and inset.
+                for side in (-1, 1):
+                    with self.subTest(model=path.name, side=side):
+                        planar = (np.abs(faces[:, :, 1] * side - 1.048 * 0.86) < 0.0015).all(axis=1)
+                        indices = np.flatnonzero(planar & (faces[:, :, 0].min(axis=1) > 5.3))
+                        self.assertGreater(len(indices), 0)
+                        a, b, c = faces[indices].transpose(1, 0, 2)
+                        area = np.abs(np.cross(b - a, c - a)[:, 1])
+                        facing = [np.mean([side * v.normal[1] for v in shell.faces[i].indices])
+                                  for i in indices]
+                        self.assertGreater(np.average(facing, weights=area), 0.97)
+
     def test_shipped_models(self):
         rigs = json.loads((HERE / "rig.json").read_text())
         for name, info in rigs.items():

@@ -70,13 +70,21 @@ def drum():
 
 
 def scope():
-    # Retain the stock sight line. The tube is open and the center dot sits on a fine post.
-    z = 1.98
-    box("C Clamp", SLATE, 9.22, 13.40, -0.65, 0.65, 1.17, 1.43, 0.054)
-    for side in (-1, 1):
-        for x in (9.94, 12.68):
-            cyl("C Mount bolt", H, "Y", x, 1.31, 0.63 * side, 0.706 * side, 0.104, 0.015)
-    tube("C Optical tube", C, "X", 0, z, 8.81, 14.04, 0.78, 0.688, 0.021)
+    # The AP9 upper optic track raises the view-model sight line by 0.4 game units.
+    z = 1.98 + 0.4 * 5.48 / (6.30243 - 1.60243)
+
+    def ring(name, material, a, b, outer, inner):
+        edge = min(0.024, (b - a) / 4, (outer - inner) / 4)
+        profile = [(a, outer - edge), (a + edge, outer), (b - edge, outer),
+                   (b, outer - edge), (b, inner), (a, inner)]
+        lathe("C Optic " + name, material, "X", 0, z, profile, 0, 48, True)
+
+    for x in (10.56, 12.32):
+        box("C Clamp", SLATE, x - 0.24, x + 0.24, -0.49, 0.49, 1.466, 1.849, 0.055)
+        ring("mount", C, x - 0.174, x + 0.174, 0.761, 0.639)
+        for side in (-1, 1):
+            cyl("C Mount bolt", H, "Y", x, 1.611, 0.48 * side, 0.536 * side, 0.091, 0.012)
+    ring("tube", C, 8.81, 14.04, 0.624, 0.55)
     for a, b, r, m in [
         (8.49, 9.12, 0.96, R),
         (9.10, 9.29, 0.913, O),
@@ -87,18 +95,19 @@ def scope():
         (13.64, 13.83, 0.94, WHITE),
         (13.82, 14.39, 0.98, O),
     ]:
-        tube("C Focus sleeve", m, "X", 0, z, a, b, r, 0.731, 0.033)
+        ring("sleeve", m, a, b, r * 0.8, 0.585)
     for x in (8.46, 14.31):
-        tube("C Lens seat", K, "X", 0, z, x, x + 0.12, 0.818, 0.689, 0.019)
-    cyl("C Elevation dial", C, "Z", 11.45, 0, 2.74, 3.02, 0.415, 0.046)
-    cyl("C Elevation insert", O, "Z", 11.45, 0, 3.00, 3.06, 0.303, 0.019)
-    cyl("C Windage dial", C, "Y", 11.45, z, 0.75, 1.00, 0.335, 0.034)
-    cyl("C Windage insert", BLUE, "Y", 11.45, z, 0.99, 1.06, 0.26, 0.017)
-    box("C Reticle post", K, 13.79, 13.83, -0.015, 0.015, 1.27, 1.92, 0.003)
+        ring("lens seat", K, x, x + 0.12, 0.654, 0.55)
+    cyl("C Elevation dial", C, "Z", 11.45, 0, z + 0.60, z + 0.84, 0.34, 0.036)
+    cyl("C Elevation insert", O, "Z", 11.45, 0, z + 0.82, z + 0.89, 0.25, 0.016)
+    cyl("C Windage dial", C, "Y", 11.45, z, 0.60, 0.81, 0.28, 0.025)
+    cyl("C Windage insert", BLUE, "Y", 11.45, z, 0.8, 0.87, 0.21, 0.015)
+    box("C Reticle post", K, 13.79, 13.83, -0.015, 0.015, z - 0.57, z - 0.05, 0.003)
     cyl("C Reticle dot", BEAD, "X", 0, z, 13.76, 13.86, 0.058, 0.009, 32)
 
 
-box("C Control base", C, 11.225, 16.595, 1.115, 1.285, -0.36, 0.30, 0.08)
+box("C Control guide", C, 11.225, 16.595, 1.114, 1.285, -0.545, -0.393, 0.039)
+box("C Moving foot", C, 15.75, 16.49, 1.211, 1.454, -0.507, -0.21, 0.045)
 box("C Moving shoe", O, 15.64, 16.6, 1.24, 1.56, -0.355, 0.295, 0.14)
 box("C Moving lip", O, 15.815, 16.505, 1.40, 2.04, -0.405, 0.465, 0.17)
 objects = visible()
@@ -108,7 +117,7 @@ tiles = {}
 maps = {k: Image.new("RGB", (512, 512)) for k in "cgsn"}
 for i, m in enumerate(materials):
     x, y = i % 4 * 128, i // 4 * 128
-    tiles[m] = [((x + u) / 512, (y + v) / 512) for u, v in [(24, 24), (104, 24), (24, 104)]]
+    tiles[m] = ((x + 64) / 512, (y + 64) / 512)
     color = tuple(
         round(255 * (1.055 * v ** (1 / 2.4) - 0.055 if v > 0.0031308 else 12.92 * v))
         for v in m.diffuse_color[:3]
@@ -142,8 +151,22 @@ def export(kind, ratio, seat, sight, upgraded):
         bpy.data.objects["tag_flash"].matrix_world.translation
     )
     for o in objects:
+        if o.name.startswith(("F Battery collar", "F Sling rod", "C Optic ")):
+            continue
         mod = o.modifiers.get("Game reduction") or o.modifiers.new("Game reduction", "DECIMATE")
-        mod.ratio = 0.7 if o.name.startswith(("C Moving", "C Control", "C Reticle")) else ratio
+        if o.name.startswith(("C Moving", "C Control", "C Reticle")):
+            mod.ratio = 0.7
+        elif o.name.startswith(("D Receiver", "D Service cover", "B Heat shield", "C Deck shoulder",
+                                "F D-cell pod", "A Joint", "A Extended sleeve")):
+            mod.ratio = ratio * 2.5
+        elif o.name.startswith(("G Winding shell", "G Parting seam", "G Bumper",
+                                "B Forearm", "F Brace")):
+            mod.ratio = 0.145
+        else:
+            mod.ratio = ratio
+        # Recompute corner normals on the final topology, after collapsing bevels.
+        if o.modifiers.find(mod.name) > o.modifiers.find("Face weighting") >= 0:
+            o.modifiers.move(o.modifiers.find(mod.name), o.modifiers.find("Face weighting"))
     graph = bpy.context.evaluated_depsgraph_get()
     for obj in objects:
         o = obj.evaluated_get(graph)
@@ -165,18 +188,32 @@ def export(kind, ratio, seat, sight, upgraded):
             point = xm.Vertex((x, y, z))
             point.weights = [(weight, 1.0)]
             mesh.verts.append(point)
+        # Share UVs across neighboring triangles. A separate UV triangle on every face
+        # can exceed the BO3 material vertex limit even when the mesh fits.
+        points = [v.offset for v in mesh.verts[base:]]
+        if not points:
+            continue
+        bounds = [(min(axis), max(axis)) for axis in zip(*points)]
+        center = Vector([(low + high) / 2 for low, high in bounds])
+        scale = (80 / 512) / max(high - low for low, high in bounds)
+        coords = [(Vector(p) - center) * scale for p in points]
+        tile_u, tile_v = tiles[obj.active_material]
         for tri in data.loop_triangles:
             a, b, c = (Vector(mesh.verts[base + i].offset) for i in tri.vertices)
             longest = max((a - b).length, (b - c).length, (c - a).length)
-            if (b - a).cross(c - a).length <= longest * 0.00115:
+            cross = (b - a).cross(c - a)
+            if cross.length <= longest * 0.00115:
                 continue
+            axis = max(range(3), key=lambda i: abs(cross[i]))
+            u, v = (axis + 1) % 3, (axis + 2) % 3
+            sign = 1 if cross[axis] > 0 else -1
             face = xm.Face(idx, 0)
             corners = []
-            uv = tiles[obj.active_material]
-            for j, (v, n) in enumerate(zip(tri.vertices, tri.split_normals)):
+            for index, n in zip(tri.vertices, tri.split_normals):
                 a, b, c = normal_matrix @ Vector(n)
                 normal = Vector((a / 0.78, b / 0.86, c / sz)).normalized()
-                corners.append(xm.FaceVertex(base + v, tuple(normal), (1.0,) * 4, uv[j]))
+                uv = tile_u + sign * coords[index][u], tile_v + coords[index][v]
+                corners.append(xm.FaceVertex(base + index, tuple(normal), (1.0,) * 4, uv))
             face.indices = corners[::-1]
             mesh.faces.append(face)
     print(kind, [(m.name, len(m.verts), len(m.faces)) for m in model.meshes], flush=True)
@@ -199,7 +236,6 @@ for upgraded in (False, True):
             "C U notch",
             "C Elevation cheek",
             "C Pivot ledge",
-            "C Accessory rail",
             "A Front tower",
             "A Adjuster",
             "A Lock",

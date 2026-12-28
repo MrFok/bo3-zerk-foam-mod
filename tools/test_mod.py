@@ -103,6 +103,10 @@ class TestMod(unittest.TestCase):
                 self.assertEqual(fields[slot], name+'_'+kind)
                 self.assertTrue((build.MODELS/(fields[slot]+'.XMODEL_BIN')).is_file())
         self.assertEqual(fields['adsTransInTime'], '0.18')
+        self.assertEqual(fields['adsUpAnim'], 'vm_ap9_ads_hybrid_upper_up')
+        self.assertEqual(fields['adsDownAnim'], 'vm_ap9_ads_hybrid_upper_down')
+        self.assertEqual(fields['adsFireAnim'], 'vm_ap9_fire_ads_hybrid')
+        self.assertEqual(fields['adsLastShotAnim'], fields['adsFireAnim'])
         self.assertEqual(fields['adsViewKickPitchMax'], '33')
         self.assertEqual(fields['adsZoom1_focalLength'], '30')
 
@@ -193,6 +197,10 @@ class TestMod(unittest.TestCase):
         with path.open() as handle:
             rows = list(csv.DictReader(handle))
         names = Counter(r['Name'] for r in rows)
+        volumes = {r['Name']: (int(r['VolMin']), int(r['VolMax'])) for r in rows}
+        for cue in ('fd_reload','fd_reload_empty'):
+            self.assertEqual(volumes[cue+'_plr'], (76,76))
+            self.assertEqual(volumes[cue], (67,67))
         files = set()
         for row in rows:
             file = foam.BO3/'sound_assets'/row['FileSpec'].replace('\\','/')

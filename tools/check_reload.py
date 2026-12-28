@@ -76,17 +76,27 @@ if __name__ == '__main__':
     folder = tools/'xanim_export/t7_viewmodels/ap9'
     weapon = rifle()
     idle = xanim.Anim.FromFile_Bin(str(folder/'vm_ap9_idle.XANIM_BIN'))
-    ads = xanim.Anim.FromFile_Bin(str(folder/'vm_ap9_ads_base_up.XANIM_BIN'))
-    torso = [p.name.lower() for p in ads.parts].index('tag_torso')
     grip = [p.name.lower() for p in idle.parts].index('tag_weapon')
-    delta = np.subtract(ads.frames[-1].parts[torso].offset, ads.frames[0].parts[torso].offset)
-    eye = -delta - idle.frames[0].parts[grip].offset
+
+    def sight_line(name):
+        ads = xanim.Anim.FromFile_Bin(str(folder/(name+'.XANIM_BIN')))
+        torso = [p.name.lower() for p in ads.parts].index('tag_torso')
+        delta = np.subtract(ads.frames[-1].parts[torso].offset, ads.frames[0].parts[torso].offset)
+        if name.endswith('_down'):
+            delta = -delta
+        return -delta - idle.frames[0].parts[grip].offset
+
+    eye = sight_line('vm_ap9_ads_base_up')
     models = [model]
     if args.model_dir.resolve() == MODELS:
         from PIL import Image
         models.append(xmodel.Model.FromFile_Bin(str(MODELS/'fd_relay18_upgraded_view.XMODEL_BIN')))
         with Image.open(MODELS/'fd_relay18_c.tga') as atlas:
-            for current in models:
+            for upgraded, current in enumerate(models):
+                settings = rifle(bool(upgraded))
+                eye = sight_line(settings.get('adsUpAnim', 'vm_ap9_ads_base_up'))
+                down = sight_line(settings.get('adsDownAnim', 'vm_ap9_ads_base_down'))
+                np.testing.assert_allclose(eye, down, atol=.01)
                 shell = next(mesh for mesh in current.meshes if mesh.name == 'shell')
                 points = []
                 for face in shell.faces:
@@ -96,6 +106,7 @@ if __name__ == '__main__':
                         points.extend(shell.verts[c.vertex].offset for c in face.indices)
                 center = (np.min(points,axis=0)+np.max(points,axis=0))/2
                 np.testing.assert_allclose(center[1:], eye[1:], atol=.01)
+                print(f"{settings['displayName']} matches ADS at Z={eye[2]:.3f}")
                 mag = next(mesh for mesh in current.meshes if mesh.name == 'magazine')
                 if not all(current.bones[v.weights[0][0]].name == 'tag_clip' for v in mag.verts):
                     raise ValueError('Detached magazine geometry')
@@ -103,7 +114,6 @@ if __name__ == '__main__':
         geometry = json.loads((args.model_dir/'rig.json').read_text())['view']['geometry']
         for mark in ('rear_aim', 'front_aim'):
             np.testing.assert_allclose(geometry[mark][1:], eye[1:], atol=.002)
-    print(f'AP9 sight line matches optics at Z={eye[2]:.3f}')
     for action in ('reload', 'reloadEmpty'):
         if args.model_dir.resolve() in (ROOT/'rifle', MODELS) or args.model_dir.name == 'stock':
             path = folder/(weapon[action+'Anim'].replace('fd_relay18_', 'vm_ap9_')+'.XANIM_BIN')
