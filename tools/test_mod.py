@@ -108,7 +108,10 @@ class TestMod(unittest.TestCase):
         self.assertEqual(fields['adsFireAnim'], 'vm_ap9_fire_ads_hybrid')
         self.assertEqual(fields['adsLastShotAnim'], fields['adsFireAnim'])
         self.assertEqual(fields['adsViewKickPitchMax'], '33')
-        self.assertEqual(fields['adsZoom1_focalLength'], '30')
+        for zoom in (1, 2, 3):
+            self.assertEqual(fields[f'adsZoom{zoom}_focalLength'], '30')
+            self.assertEqual(fields[f'adsZoom{zoom}_fStop'], '120')
+        self.assertEqual((fields['adsDofStart'], fields['adsDofEnd']), ('0', '0.1'))
 
     def test_balance_chart_matches_rifle_settings(self):
         html = (ROOT/'docs/balance.html').read_text(encoding='utf-8')

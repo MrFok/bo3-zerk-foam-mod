@@ -19,6 +19,29 @@ def relative_pose(parent, part):
     return position, axes @ np.array(part.matrix).T
 
 
+def check_scope(shell, eye):
+    # Intersect the exported triangles with the horizontal plane through the ADS eye.
+    xyz = np.asarray([v.offset for v in shell.verts]) - eye
+    triangles = xyz[[[c.vertex for c in face.indices] for face in shell.faces]]
+    next_vertex = np.roll(triangles, -1, axis=1)
+    crosses = (triangles[:, :, 2] < 0) != (next_vertex[:, :, 2] < 0)
+    start = triangles[crosses]
+    delta = next_vertex[crosses] - start
+    hits = start - delta * (start[:, 2] / delta[:, 2])[:, None]
+    x, y = hits[hits[:, 0] > 0, :2].T
+    angles = np.degrees(np.arctan2(y, x))
+    # Reserve the central degree for the dot and its outline.
+    rim = []
+    for side in (-1, 1):
+        edges = side * angles[side * angles > 1]
+        if not edges.size or edges.min() < 8:
+            raise ValueError('Revolter scope must clear 8 degrees on each side of the ADS eye')
+        rim.append(edges.min())
+    if np.any((np.abs(angles) <= 1) & (np.abs(angles) > 0.35)):
+        raise ValueError('Revolter reticle obscures the target')
+    print(f'Revolter scope spans {sum(rim):.1f} degrees horizontally in view-model space')
+
+
 def check(model, animation, duration, transfer, empty):
     bones = {b.name: b for b in model.bones}
     tracks = {p.name.lower(): i for i, p in enumerate(animation.parts)}
@@ -107,6 +130,8 @@ if __name__ == '__main__':
                 center = (np.min(points,axis=0)+np.max(points,axis=0))/2
                 np.testing.assert_allclose(center[1:], eye[1:], atol=.01)
                 print(f"{settings['displayName']} matches ADS at Z={eye[2]:.3f}")
+                if upgraded:
+                    check_scope(shell, eye)
                 mag = next(mesh for mesh in current.meshes if mesh.name == 'magazine')
                 if not all(current.bones[v.weights[0][0]].name == 'tag_clip' for v in mag.verts):
                     raise ValueError('Detached magazine geometry')

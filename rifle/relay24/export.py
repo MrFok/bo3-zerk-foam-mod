@@ -73,37 +73,44 @@ def scope():
     # The AP9 upper optic track raises the view-model sight line by 0.4 game units.
     z = 1.98 + 0.4 * 5.48 / (6.30243 - 1.60243)
 
-    def ring(name, material, a, b, outer, inner):
-        edge = min(0.024, (b - a) / 4, (outer - inner) / 4)
-        profile = [(a, outer - edge), (a + edge, outer), (b - edge, outer),
-                   (b, outer - edge), (b, inner), (a, inner)]
-        lathe("C Optic " + name, material, "X", 0, z, profile, 0, 48, True)
+    # Flare the bore along the rays from the ADS eye to the front rim.
+    rear, front = 8.98, 10.73
 
-    for x in (10.56, 12.32):
-        box("C Clamp", SLATE, x - 0.24, x + 0.24, -0.49, 0.49, 1.466, 1.849, 0.055)
-        ring("mount", C, x - 0.174, x + 0.174, 0.761, 0.639)
+    def bore(x):
+        return 0.503 + (x - rear) * (0.708 - 0.503) / (front - rear)
+
+    def ring(name, material, a, b, outer):
+        edge = min(0.018, (b - a) / 4)
+        profile = [(a, outer - edge), (a + edge, outer), (b - edge, outer),
+                   (b, outer - edge), (b, bore(b) + 0.026), (a, bore(a) + 0.026)]
+        lathe("C Optic " + name, material, "X", 0, z, profile, 0, 96 if a == rear else 64, True)
+
+    # Stand the liner proud of both end faces so the rings cannot fight for depth.
+    a, b = rear - 0.008, front + 0.008
+    lathe("C Optic liner", K, "X", 0, z,
+          [(a, bore(a) + 0.032), (b, bore(b) + 0.032),
+           (b, bore(b)), (a, bore(a))], 0, 96, True)
+    ring("eyecup", R, rear, 9.24, 0.618)
+    ring("index", O, 9.23, 9.31, 0.602)
+    ring("sleeve", BLUE, 9.30, 9.55, 0.626)
+    ring("trim", WHITE, 9.54, 9.62, 0.644)
+    ring("turret", SLATE, 9.61, 10.18, 0.711)
+    ring("collar", C, 10.17, 10.26, 0.733)
+    ring("bell", BLUE, 10.25, 10.51, 0.753)
+    ring("trim", WHITE, 10.50, 10.57, 0.761)
+    ring("rim", O, 10.56, front, 0.776)
+
+    box("C Clamp", SLATE, 10.001, 11.11, -0.47, 0.47, 1.466, 1.663, 0.044)
+    box("C Saddle", C, 9.47, 10.21, -0.346, 0.346, 1.555, 1.776, 0.054)
+    for x in (10.19, 10.91):
         for side in (-1, 1):
-            cyl("C Mount bolt", H, "Y", x, 1.611, 0.48 * side, 0.536 * side, 0.091, 0.012)
-    ring("tube", C, 8.81, 14.04, 0.624, 0.55)
-    for a, b, r, m in [
-        (8.49, 9.12, 0.96, R),
-        (9.10, 9.29, 0.913, O),
-        (9.28, 10.16, 0.888, BLUE),
-        (10.15, 10.27, 0.862, WHITE),
-        (10.28, 12.71, 0.823, SLATE),
-        (12.72, 13.66, 0.932, BLUE),
-        (13.64, 13.83, 0.94, WHITE),
-        (13.82, 14.39, 0.98, O),
-    ]:
-        ring("sleeve", m, a, b, r * 0.8, 0.585)
-    for x in (8.46, 14.31):
-        ring("lens seat", K, x, x + 0.12, 0.654, 0.55)
-    cyl("C Elevation dial", C, "Z", 11.45, 0, z + 0.60, z + 0.84, 0.34, 0.036)
-    cyl("C Elevation insert", O, "Z", 11.45, 0, z + 0.82, z + 0.89, 0.25, 0.016)
-    cyl("C Windage dial", C, "Y", 11.45, z, 0.60, 0.81, 0.28, 0.025)
-    cyl("C Windage insert", BLUE, "Y", 11.45, z, 0.8, 0.87, 0.21, 0.015)
-    box("C Reticle post", K, 13.79, 13.83, -0.015, 0.015, z - 0.57, z - 0.05, 0.003)
-    cyl("C Reticle dot", BEAD, "X", 0, z, 13.76, 13.86, 0.058, 0.009, 32)
+            cyl("C Mount bolt", H, "Y", x, 1.565, 0.46 * side, 0.501 * side, 0.068, 0.009)
+    cyl("C Elevation dial", C, "Z", 9.90, 0, z + 0.65, z + 0.84, 0.24, 0.026)
+    cyl("C Elevation insert", O, "Z", 9.90, 0, z + 0.83, z + 0.879, 0.18, 0.012)
+    cyl("C Windage dial", C, "Y", 9.90, z, 0.65, 0.827, 0.224, 0.023)
+    cyl("C Windage insert", BLUE, "Y", 9.90, z, 0.82, 0.87, 0.16, 0.013)
+    cyl("C Optic dot outline", K, "X", 0, z, 10.61, 10.619, 0.021, 0, 32)
+    cyl("C Optic dot", BEAD, "X", 0, z, 10.60, 10.607, 0.015, 0, 32)
 
 
 box("C Control guide", C, 11.225, 16.595, 1.114, 1.285, -0.545, -0.393, 0.039)
@@ -154,7 +161,7 @@ def export(kind, ratio, seat, sight, upgraded):
         if o.name.startswith(("F Battery collar", "F Sling rod", "C Optic ")):
             continue
         mod = o.modifiers.get("Game reduction") or o.modifiers.new("Game reduction", "DECIMATE")
-        if o.name.startswith(("C Moving", "C Control", "C Reticle")):
+        if o.name.startswith(("C Moving", "C Control")):
             mod.ratio = 0.7
         elif o.name.startswith(("D Receiver", "D Service cover", "B Heat shield", "C Deck shoulder",
                                 "F D-cell pod", "A Joint", "A Extended sleeve")):

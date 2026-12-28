@@ -65,7 +65,9 @@ def rifle(upgraded=False):
                      adsUpAnim='vm_ap9_ads_hybrid_upper_up', adsDownAnim='vm_ap9_ads_hybrid_upper_down',
                      adsFireAnim='vm_ap9_fire_ads_hybrid', adsLastShotAnim='vm_ap9_fire_ads_hybrid',
                      adsTransInTime=0.18, adsTransOutTime=0.18, sprintOutTime=0.21,
-                     adsZoom1_focalLength=30, adsZoom2_focalLength=30, adsZoom3_focalLength=30)
+                     adsZoom1_focalLength=30, adsZoom2_focalLength=30, adsZoom3_focalLength=30,
+                     adsZoom1_fStop=120, adsZoom2_fStop=120, adsZoom3_fStop=120,
+                     adsDofStart=0, adsDofEnd=0.1)
         for stance in ('ads', 'hip'):
             for axis in ('Pitch', 'Yaw'):
                 attrs[stance+'GunKick'+axis+'Min'] = -6
