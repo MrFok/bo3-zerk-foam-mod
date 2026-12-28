@@ -33,6 +33,7 @@ PLUSH_SOUNDS.update({VOICE+kind:'fd_bear_walk' for kind in ('ambient','ambient_l
 PLUSH_SOUNDS.update({VOICE+kind:'fd_bear_run' for kind in ('sprint','close','pain','electrocute')})
 PLUSH_SOUNDS.update({name:'fd_bear_attack' for name in (VOICE+'attack_melee',VOICE+'behind','zmb_attack_fast','zmb_attack_med','zmb_attack_slow','zmb_attack_slow_low')})
 ALIASES = Path('share/raw/sound/aliases/fd_relay.csv')
+MOVES = ROOT/'plush/moves'  # plush/moves.py makes these: a waddle and a hug under the stock names
 STUFFING = ('fd/fx_stuffing_burst', 'fd/fx_stuffing_puff')
 BLOOD = dict(line.split() for line in (ROOT/'tools/blood.txt').read_text().splitlines()[1:])
 
@@ -92,6 +93,58 @@ def parts_gdt(custom):
                 f'\t\t"autogenLod{i}" "1"\n\t\t"autogenLod{i}Percent" "{p}"\n' for i, p in ((4, 8), (5, 4), (6, 2), (7, 1))) + '\t'
         text += f'\t"{name}" ( "xmodel.gdf" )\n\t{{{data}}}\n'
     return '{\n'+text+'}\n'
+
+
+def move_assets(tools):
+    """Every stock animation that plays one of the bear's files. A few stock names share one file."""
+    ours = {p.stem.lower() for p in MOVES.glob('*.XANIM_BIN')}
+    if not ours:
+        raise FileNotFoundError(f'No bear moves in {MOVES}. Run plush/moves.py first.')
+    text = (tools/'xanim_export/t7_ai_zombie.gdt').read_text(encoding='utf-8-sig', errors='replace')
+    found = [(name, file.lower()) for name, file in re.findall(
+        r'(?m)^\t"(\w+)" \( "xanim\.gdf" \)\s*\{[^{}]*"filename" "ai\\+zombie\\+(\w+)\.XANIM_BIN"', text, re.I) if file.lower() in ours]
+    unknown = ours.difference(file for _, file in found)
+    if unknown:
+        raise ValueError('No stock animation uses: '+', '.join(sorted(unknown)))
+    return sorted(name for name, _ in found)
+
+
+def close_view(view):
+    """Take the mirror folder apart. A junction loses only its link, never what it points to."""
+    for path in list(view.iterdir()):
+        if os.lstat(path).st_reparse_tag:
+            os.rmdir(path)
+        elif path.is_dir():
+            close_view(path)
+        else:
+            path.unlink()
+    view.rmdir()
+
+
+def open_view(tools, view):
+    """A mirror of the Mod Tools in which the stock walks and attacks are the bear's.
+
+    The asset database refuses a second animation with a stock name, and the linker does not look for one in the mod.
+    So the linker gets links to the real tools, with our files in place of a few of them. The originals stay as they are."""
+    ours = {p.name.lower(): p for p in MOVES.glob('*.XANIM_BIN')}
+
+    def mirror(source, target, real):
+        target.mkdir()
+        for path in source.iterdir():
+            if path == view:
+                continue
+            if real and path.name.lower() == real[0]:
+                mirror(path, target/path.name, real[1:])
+            elif path.is_dir():
+                subprocess.run(['cmd', '/d', '/c', 'mklink', '/J', str(target/path.name), str(path)], check=True, capture_output=True)
+            elif real or path.name.lower() not in ours:
+                os.link(path, target/path.name)
+
+    if view.exists():
+        close_view(view)
+    mirror(tools, view, ['xanim_export', 'ai', 'zombie'])
+    for name, path in ours.items():
+        (view/'xanim_export/ai/zombie'/name).write_bytes(path.read_bytes())
 
 
 def add_starting_rifle(source, test=None, zombie=None):
@@ -167,8 +220,9 @@ def plan(tools, test=None, zombie=None, tones=()):
     data[GDT] = combine_gdt(base.read_text(encoding='utf-8-sig'), data[GDT].decode()).encode()
     data[MOD/SCRIPT] = add_starting_rifle(script.read_text(encoding='utf-8-sig'), test, zombie).encode()
     if zombie:
+        moves = move_assets(tools) if zombie == TEDDY else []
         zone = MOD/'zone_source/zm_mod.zone'
-        lines = data[zone].decode().splitlines() + [f'scriptparsetree,{CLIENT.as_posix()}', *('fx,'+fx for fx in (*STUFFING, *BLOOD)), *('xmodel,'+m for m in models(zombie)), '']
+        lines = data[zone].decode().splitlines() + [f'scriptparsetree,{CLIENT.as_posix()}', *('fx,'+fx for fx in (*STUFFING, *BLOOD)), *('xmodel,'+m for m in models(zombie)), *('xanim,'+a for a in moves), '']
         rows = data[ALIASES].decode().splitlines()
         rows += [stock+row[len(ours):] for stock, ours in PLUSH_SOUNDS.items() if stock not in tones for row in rows if row.startswith(ours+',')]
         shape = next(row for row in rows if row.startswith('fd_fluff_limb,'))
@@ -213,15 +267,15 @@ def verify_and_write(root,data,previous):
 
 
 def compile_mod(tools, zombie=None, tones=()):
-    env = dict(os.environ, TA_GAME_PATH=str(tools)+os.sep, TA_TOOLS_PATH=str(tools)+os.sep,
-               TA_LOCAL_ASSET_CACHE=str(tools/'share/assetconvert')+os.sep)
-    linker = tools/'bin/linker_modtools.exe'
+    def env(root):
+        return dict(os.environ, TA_GAME_PATH=str(root)+os.sep, TA_TOOLS_PATH=str(root)+os.sep,
+                    TA_LOCAL_ASSET_CACHE=str(tools/'share/assetconvert')+os.sep)
     log = ROOT/'build-logs'
     log.mkdir(exist_ok=True)
-    def run(cmd, phase, one_core=False):
+    def run(cmd, phase, root=tools, one_core=False):
         if one_core:  # snd_convert.exe fails at random when it converts files in parallel
             cmd = f'cmd /d /c start "" /b /wait /affinity 1 {subprocess.list2cmdline(map(str,cmd))}'
-        result = subprocess.run(cmd, cwd=tools, env=env, capture_output=True)
+        result = subprocess.run(cmd, cwd=root, env=env(root), capture_output=True)
         output = result.stdout + b'\n' + result.stderr
         (log/(phase+'.log')).write_bytes(output)
         print(output.decode(errors='replace')[-1600:])
@@ -229,17 +283,25 @@ def compile_mod(tools, zombie=None, tones=()):
             raise RuntimeError(f'{phase} failed. See {log}')
         return output.decode(errors='replace')
     run([tools/'gdtdb/gdtdb.exe','/update'],'gdtdb')
-    for phase in ('core_mod','zm_mod'):
-        file = tools/MOD/'zone'/(phase+'.ff')
-        before = file.stat().st_mtime_ns if file.exists() else None
-        output = run([linker,'-language','english','-fs_game','fd_relay','-modsource',phase],phase,one_core=True)
-        cached = re.search(rf'Linking "{phase}" .*: unchanged\.\.\.done:', output)
-        if not file.exists() or not file.stat().st_size or (file.stat().st_mtime_ns == before and not cached):
-            raise RuntimeError(f'No fresh fastfile at {file}. Inspect {log}.')
-    verify_zone(tools/MOD, zombie, tones)
+    view = tools/'fd_relay_view'
+    try:
+        if zombie == TEDDY:
+            open_view(tools, view)
+        for phase in ('core_mod','zm_mod'):
+            root = view if zombie == TEDDY and phase == 'zm_mod' else tools
+            file = tools/MOD/'zone'/(phase+'.ff')
+            before = file.stat().st_mtime_ns if file.exists() else None
+            output = run([root/'bin/linker_modtools.exe','-language','english','-fs_game','fd_relay','-modsource',phase],phase,root,one_core=True)
+            cached = re.search(rf'Linking "{phase}" .*: unchanged\.\.\.done:', output)
+            if not file.exists() or not file.stat().st_size or (file.stat().st_mtime_ns == before and not cached):
+                raise RuntimeError(f'No fresh fastfile at {file}. Inspect {log}.')
+    finally:
+        if view.exists():
+            close_view(view)
+    verify_zone(tools/MOD, zombie, tones, move_assets(tools) if zombie == TEDDY else ())
 
 
-def verify_zone(mod, zombie=None, tones=()):
+def verify_zone(mod, zombie=None, tones=(), moves=()):
     assets = (mod/'zone_source/all/assetlist/zm_mod.csv').read_text().splitlines()
     required = {'weapon,fd_relay18','xmodel,fd_relay18_view','xmodel,fd_relay18_world',
                 'xanim,vm_ap9_reload','xanim,vm_ap9_reload_empty',
@@ -248,6 +310,7 @@ def verify_zone(mod, zombie=None, tones=()):
     required.update('tracer,fd_'+kind for kind in ('elite','light','mega'))
     if zombie:
         required.update({*('xmodel,'+m for m in models(zombie)), f'scriptparsetree,{CLIENT.as_posix()}', *('fx,'+fx for fx in (*STUFFING, *BLOOD))})
+    required.update('xanim,'+a for a in moves)
     missing = required.difference(assets)
     if missing:
         raise RuntimeError('Missing linked assets: '+', '.join(sorted(missing)))
@@ -267,7 +330,7 @@ def main():
     parser.add_argument('--tools', type=Path)
     parser.add_argument('--game', type=Path,default=DEFAULT)
     parser.add_argument('--action',choices=['check','stage','link'],default='check')
-    parser.add_argument('--test',nargs='?',const='view',choices=['view','limbs','gore','show','extras','pose','demo'],
+    parser.add_argument('--test',nargs='?',const='view',choices=['view','limbs','gore','show','extras','pose','demo','moves'],
                         help='include tools/testmode.gsc; never release this build')
     parser.add_argument('--zombie-model',type=str.lower,help=f'xmodel that replaces every normal zombie: {TEDDY}, or {SWAP_TEST} for a painted stand-in')
     parser.add_argument('--tones',type=str.split,default=[],help='test builds: stock sound names, each replaced by a beep of its own pitch, to find out which one plays')

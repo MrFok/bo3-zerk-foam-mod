@@ -20,3 +20,4 @@
 - Set `japaneseUnsafe` to 0 on copied stock models, or the linker moves them to the English-only zone.
 - Link on one core. `snd_convert.exe` fails at random when it runs in parallel.
 - Only one chat or person may build or run the game at a time: the Mod Tools folder and Steam are shared.
+- To replace a stock animation, change the exported file the linker reads, through the mirror folder in `build.py`. A duplicate database entry is an error, and a file inside the mod folder is ignored. Keep the frame count, the travel of `TAG_ORIGIN` and the `zombie_melee` marks: they set speed and damage.

@@ -7,6 +7,7 @@ import unittest
 import wave
 from collections import Counter
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
@@ -37,6 +38,17 @@ function __init__()
 }
 function on_player_connect() {}
 '''
+
+
+def fake_moves(root):
+    """Two stock moves with their database entries, one of them used twice, and the bear's versions."""
+    entries = {'stock_walk':'stock_walk','stock_hug':'stock_hug','stock_hug_again':'stock_hug','stock_death':'stock_death'}
+    foam.write(root/'xanim_export/t7_ai_zombie.gdt','{\n'+''.join(
+        f'\t"{name}" ( "xanim.gdf" )\n\t{{\n\t\t"filename" "ai\\\\zombie\\\\{file}.XANIM_BIN"\n\t}}\n' for name,file in entries.items())+'}\n')
+    for name in ('walk','hug'):
+        foam.write(root/f'xanim_export/ai/zombie/stock_{name}.xanim_bin','stock '+name)
+        foam.write(root/f'ours/stock_{name}.XANIM_BIN','bear '+name)
+    return root/'ours'
 
 
 class TestMod(unittest.TestCase):
@@ -116,9 +128,11 @@ class TestMod(unittest.TestCase):
             foam.write(root/'share/raw'/build.SCRIPT,SCRIPT)
             foam.write(root/'share/raw'/build.CLIENT,hook)
             foam.write(root/'source_data/smg_standard.gdt',BASE)
-            data = build.plan(root,zombie='fd_teddy')
+            with mock.patch.object(build,'MOVES',fake_moves(root)):
+                data = build.plan(root,zombie='fd_teddy')
             plain = build.plan(root)[build.ALIASES].decode()
         zone = data[build.MOD/'zone_source/zm_mod.zone'].decode().splitlines()
+        self.assertEqual([l for l in zone if l.startswith('xanim,')],['xanim,stock_hug','xanim,stock_hug_again','xanim,stock_walk'])
         server,client = (data[build.MOD/name].decode() for name in (build.SCRIPT,build.CLIENT))
         self.assertIn('SetModel( "fd_teddy_body" )',server)
         self.assertIn('add_zombie_gib_weapon_callback( "fd_relay18"',server)  # without it no dart can pop a head
@@ -146,6 +160,25 @@ class TestMod(unittest.TestCase):
             self.assertEqual(script.count('function fd_stuff_effects('),1)
         with self.assertRaises(ValueError):
             build.client_script(hook.replace('{}','{ hotfix(); }',1))
+
+    def test_mirror_swaps_moves_and_spares_the_originals(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            stock = root/'xanim_export/ai/zombie'
+            with mock.patch.object(build,'MOVES',fake_moves(root)):
+                foam.write(stock/'stock_death.xanim_bin','death')
+                foam.write(root/'bin/tool.txt','tool')
+                before = {p.relative_to(root):p.read_bytes() for p in root.rglob('*') if p.is_file()}
+                view = root/'view'
+                for _ in range(2):  # the second time over a mirror that a crash left behind
+                    build.open_view(root,view)
+                self.assertEqual((view/'xanim_export/ai/zombie/stock_hug.xanim_bin').read_text(),'bear hug')
+                self.assertEqual((view/'xanim_export/ai/zombie/stock_death.xanim_bin').read_text(),'death')
+                self.assertEqual((view/'bin/tool.txt').read_text(),'tool')
+                self.assertFalse((view/'view').exists())
+                build.close_view(view)
+            self.assertFalse(view.exists())
+            self.assertEqual({p.relative_to(root):p.read_bytes() for p in root.rglob('*') if p.is_file()},before)
 
     def test_separate_install_updates_preserve_edits(self):
         with tempfile.TemporaryDirectory() as temp:

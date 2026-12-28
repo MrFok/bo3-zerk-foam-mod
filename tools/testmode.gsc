@@ -39,6 +39,11 @@ function fd_test_run()
         player fd_test_demo( origin, angles );
         return;
     }
+    if ( "FD_TEST_MODE" == "moves" )
+    {
+        player fd_test_moves( origin, angles );
+        return;
+    }
     if ( "FD_TEST_MODE" == "extras" || "FD_TEST_MODE" == "pose" )
     {
         player SetPlayerAngles( angles );
@@ -521,6 +526,127 @@ function fd_test_demo( origin, angles )
         wait 0.1;
     }
     IPrintLn( "TEST demo done" );
+}
+
+// The film of how the bears move: the waddle and the hug from the side, then bears that come for the player by themselves.
+function fd_test_moves( origin, angles )
+{
+    self FreezeControls( false );
+    self.fd_aim = undefined;
+    self thread fd_demo_aim( angles );
+    self thread fd_demo_supply();
+    level.zombie_ai_limit = 1;
+    ahead = AnglesToForward( angles );
+    aside = AnglesToRight( angles );
+    bear = fd_test_next_zombie();
+    IPrintLn( "TEST film" );
+
+    names = Array( "Waddle: walking", "Waddle: running", "Waddle: sprinting" );
+    anims = Array( "ai_zombie_base_walk_ad_v1", "ai_zombie_base_run_ad_v1", "ai_zombie_base_sprint_au_v1" );
+    for ( i = 0; i < anims.size; i++ )
+    {
+        IPrintLnBold( names[i] );
+        for ( pass = 0; pass < 2; pass++ )
+        {
+            bear = fd_test_next_zombie();
+            // It starts half its way from the middle of the picture, once from each side.
+            way = Length( GetMoveDelta( anims[i], 0, 1, bear ) );
+            side = ( pass ? 1 : -1 );
+            spot = origin + VectorScale( ahead, 170 ) + VectorScale( aside, side * way / 2 );
+            self.fd_target = bear;
+            self.fd_aim = "j_spinelower";
+            bear fd_test_play( anims[i], spot, ( 0, angles[1] + side * 90, 0 ) );
+        }
+    }
+
+    hugs = Array( "ai_zombie_base_ad_attack_v1", "ai_zombie_base_ad_attack_v2" );
+    foreach ( hug in hugs )
+    {
+        IPrintLnBold( "Hug from the side" );
+        bear = fd_test_next_zombie();
+        self.fd_target = bear;
+        self.fd_aim = "j_spine4";
+        bear fd_test_play( hug, origin + VectorScale( ahead, 95 ), ( 0, angles[1] + 235, 0 ) );
+    }
+
+    // Plenty of health instead of none lost, to see that every hug still hurts.
+    self DisableInvulnerability();
+    self.maxhealth = 20000;
+    names = Array( "A walking bear comes for a hug", "A running bear comes for a hug", "A sprinting bear comes for a hug" );
+    speeds = Array( "walk", "run", "sprint" );
+    for ( i = 0; i < speeds.size; i++ )
+    {
+        fd_test_clear();
+        bear = fd_test_next_zombie();
+        IPrintLnBold( names[i] );
+        bear fd_test_come( speeds[i], origin + VectorScale( ahead, 400 ), angles[1] + 180 );
+        self.fd_target = bear;
+        self.fd_aim = "j_spine4";
+        self.health = self.maxhealth;
+        start = GetTime();
+        while ( IsAlive( bear ) && Distance( bear.origin, self.origin ) > 75 && GetTime() - start < 20000 )
+        {
+            wait 0.05;
+        }
+        IPrintLn( "TEST moves " + speeds[i] + " took " + ( GetTime() - start ) + " ms" );
+        lost = 0;
+        for ( tick = 0; tick < 100; tick++ )
+        {
+            if ( self.health < self.maxhealth )
+            {
+                lost += self.maxhealth - self.health;
+                IPrintLn( "TEST moves hug hurt " + ( self.maxhealth - self.health ) );
+                self.health = self.maxhealth;
+            }
+            wait 0.05;
+        }
+        IPrintLn( "TEST moves " + speeds[i] + " hugs cost " + lost );
+    }
+    self EnableInvulnerability();
+
+    fd_test_clear();
+    IPrintLnBold( "A crowd" );
+    level.zombie_ai_limit = 8;
+    self.fd_aim = undefined;
+    end = GetTime() + 16000;
+    count = 0;
+    while ( GetTime() < end )
+    {
+        foreach ( ai in GetAITeamArray( level.zombie_team ) )
+        {
+            if ( IsAlive( ai ) && IS_TRUE( ai.zombie_init_done ) && !IS_TRUE( ai.fd_placed ) )
+            {
+                ai fd_test_come( speeds[count % 3], origin + VectorScale( ahead, 420 ) + VectorScale( aside, ( count % 3 - 1 ) * 45 ), angles[1] + 180 );
+                count++;
+            }
+        }
+        wait 0.1;
+    }
+    IPrintLn( "TEST moves done" );
+}
+
+function fd_test_clear()
+{
+    foreach ( ai in GetAITeamArray( level.zombie_team ) )
+    {
+        ai DoDamage( ai.health + 100, ai.origin );
+    }
+    wait 2.5;
+}
+
+function fd_test_play( name, spot, turned )
+{
+    self AnimScripted( "fd_test_play", spot, turned, name );
+    wait GetAnimLength( name );
+    self StopAnimScripted();
+}
+
+function fd_test_come( speed, spot, yaw )
+{
+    self.fd_placed = true;
+    self zombie_utility::set_zombie_run_cycle( speed );
+    self fd_demo_inside();
+    self ForceTeleport( spot, ( 0, yaw, 0 ) );
 }
 
 // Keeps the sight on the chosen bone, or straight ahead when there is none.

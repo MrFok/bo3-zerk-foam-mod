@@ -13,3 +13,6 @@ __pycache__/
 *.blend1
 *.blend2
 optix7cache.db
+
+# Made by plush/moves.py from the installed Mod Tools (20 MB)
+plush/moves/

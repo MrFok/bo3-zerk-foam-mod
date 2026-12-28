@@ -49,12 +49,15 @@ For a solo developer test the game launch arguments are `+set fs_game fd_relay +
 ![Teddy bear](plush/teddy-front.png)
 
 ```powershell
+python -B plush/moves.py
 python -I -B build.py --action link --zombie-model fd_teddy
 ```
 
 This adds a teddy bear in place of every normal zombie and white stuffing in place of blood. Without `--zombie-model` the build is the rifle only.
 
 - `tools/zombies.gsc` swaps the model at spawn and gives the stock limb-loss system the bear's own parts. Arms come off by darts, legs on death or by a grenade (the bear then crawls), the head on a killing headshot. A bear loses one arm at most, as in the stock game. The file also gives the Relay a head rule: the stock one skips rifles that fire pistol bullets.
+- `plush/moves.py` makes the bear's own moves: a waddle for every stock walk, run and sprint, a hug for every standing attack. Run it once before the first plush build: its output in `plush/moves/` is not in the repository. Each move keeps the stock name, length, travel and hit frames, so speed and damage stay the same. It needs NumPy and lz4. Still stock: climbing out of the ground, windows and boards, crawling, flinching, deaths and the stock moves of single maps.
+- The asset database refuses a second animation with a stock name. `open_view` in `build.py` therefore links from `fd_relay_view`, a short-lived mirror of the Mod Tools with the bear's files in place of the stock ones, and removes it afterwards. No stock file changes.
 - `plush/limbs.py` cuts the finished bear into 13 parts with fluff at each cut. Run it after `plush/teddy.py`.
 - `tools/client.csc` replaces the empty stock hook `_zm_ffotd.csc`. It puts the loose plush limbs and the stuffing in the limb-loss table.
 - `tools/blood.txt` lists the stock blood effects that the mod ships again under the same name. This also covers bullet hits from stock weapons. `tools/stuffing.py` generates the effects.
@@ -67,7 +70,7 @@ Tested solo on Shadows of Evil and on the Workshop map "advanced test map++" (`z
 
 To start a Workshop map from the command line, link its download into the game once: `mklink /J "<BO3 folder>\usermaps\zm_test\zone" "<Steam library>\steamapps\workshop\content\311210\786657189"`. Then pass `--map zm_test --developer 1` to `tools/game.py`. At its default level, 2, the map's own script errors end the match before it starts.
 
-`--test view`, `limbs`, `gore` or `show` adds staged attacks for filming. `--test demo` plays one scene per limb, a crawler and a grenade. `--test extras` times the fluff sounds and measures the special enemies. Never release a test build. `--tones "name name"` replaces stock sounds with beeps of different pitch, so one film shows which of them play. `tools/game.py run` starts BO3 through Steam in a small muted window, takes screenshots, stops at the first script error that involves this mod and restores the player's settings. It needs Pillow and pycaw. `--record FILE.mp4` films the game window with only the game's own sound. The game is capped at 30 frames a second and is too quiet to hear while it films.
+`--test view`, `limbs`, `gore` or `show` adds staged attacks for filming. `--test demo` plays one scene per limb, a crawler and a grenade. `--test moves` shows the waddle and the hug, and prints what each hug costs the player. `--test extras` times the fluff sounds and measures the special enemies. Never release a test build. `--tones "name name"` replaces stock sounds with beeps of different pitch, so one film shows which of them play. `tools/game.py run` starts BO3 through Steam in a small muted window, takes screenshots, stops at the first script error that involves this mod and restores the player's settings. It needs Pillow and pycaw. `--record FILE.mp4` films the game window with only the game's own sound. The game is capped at 30 frames a second and is too quiet to hear while it films.
 
 ```powershell
 python -B tools/game.py run --game "<BO3 folder>" --work "<empty folder>" --mod fd_relay --click --every 0.5 --seconds 240 --until "TEST demo done"
@@ -108,6 +111,7 @@ python -I -B tools/test_mod.py -v
 python -I -B rifle/test_rifle.py -v
 python -B plush/test_teddy.py -v
 python -B plush/test_limbs.py -v
+python -B plush/test_moves.py -v
 python -B tools/test_record.py -v
 python -I -B tools/check_reload.py
 ```
