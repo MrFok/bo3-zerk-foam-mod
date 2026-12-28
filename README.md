@@ -1,6 +1,6 @@
-# Zerk Relay-24 · BO3 Zombies
+# Zerk Relay-24 Â· BO3 Zombies
 
-Start with **Zerk Relay-24**, a 24-dart automatic rifle. Pack-a-Punch turns it into **Revolter 99** with a 99-dart drum, a magnified optic and double damage at each range.
+Start with **Zerk Relay-24**, a 24-dart automatic rifle. Pack-a-Punch turns it into **Revolter 99** with a 99-dart drum, a magnified optic and 175 body damage at every range.
 
 ![Zerk Relay-24 view model](rifle/relay24/relay24.png)
 ![Revolter 99 view model](rifle/relay24/revolter99.png)
@@ -9,21 +9,22 @@ These are offline renders of the exported models. The upgrade uses its own view 
 
 ## Balance review
 
-Open [the interactive damage comparison](docs/balance.html) locally to compare body and head damage against four base Zombies rifles. The chart uses [Marvel4’s Raw Weapons data](https://docs.google.com/spreadsheets/d/1k7jVpX782zoAIDGqj61l1Yw5qoPf1QVHpM01mwa-tTI/edit) for the stock rifles. It interpolates between the listed points. The game may round damage or apply other modifiers.
+Open [the interactive damage comparison](docs/balance.html) locally to compare body and head damage against four base Zombies rifles. The chart uses [Marvel4â€™s Raw Weapons data](https://docs.google.com/spreadsheets/d/1k7jVpX782zoAIDGqj61l1Yw5qoPf1QVHpM01mwa-tTI/edit) for the stock rifles. It interpolates between the listed points. The game may round damage or apply other modifiers.
 
 | Setting | Zerk Relay-24 | Revolter 99 |
 | --- | ---: | ---: |
-| Darts | 24 | 99 |
+| Magazine | 24 | 99 |
+| Starting / maximum reserve | 120 / 240 | 396 / 396 |
 | Rate | 600 RPM | 600 RPM |
-| Damage at 100 / 101 units | 85 / 76 | 170 / 152 |
-| Damage at 1000 / 1001 units | 65 / 53 | 130 / 106 |
-| Damage at 1500 / 1501 units | 47 / 19 | 94 / 38 |
-| Head multiplier | 1.1× | 1.1× |
+| Damage at 100 / 101 units | 85 / 76 | 175 / 175 |
+| Damage at 1000 / 1001 units | 65 / 53 | 175 / 175 |
+| Damage at 1500 / 1501 units | 47 / 19 | 175 / 175 |
+| Head multiplier | 1.1Ã— | 4Ã— |
 | ADS in and out | 250 ms | 180 ms |
 | Sprint out | 300 ms | 210 ms |
 | Tactical / empty reload | 1.8 / 2.3 s | 1.8 / 2.3 s |
 
-Revolter 99 reduces the pitch and yaw limits for camera recoil by 40%. Both weapons use the same clip-relative reserve settings, so the drum increases reserve ammunition too. The visible darts are static.
+Revolter 99 reduces the pitch and yaw limits for camera recoil by 40%. Revolter carries four spare drums and deals 700 damage on a headshot before other modifiers. The visible darts are static.
 
 ## First playable test
 

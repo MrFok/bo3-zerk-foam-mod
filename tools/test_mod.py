@@ -91,8 +91,12 @@ class TestMod(unittest.TestCase):
             self.assertEqual(fields['clipSize'], '99' if upgraded else '24')
             self.assertEqual([int(fields[k]) for k in foam.RANGES], [100,101,1000,1001,1500,1501])
             self.assertEqual([int(fields[k]) for k in foam.DAMAGE],
-                             [x*(2 if upgraded else 1) for x in (85,76,65,53,47,19)])
-            self.assertEqual(fields['locHead'], '1.1')
+                             [175]*6 if upgraded else [85,76,65,53,47,19])
+            self.assertEqual(float(fields['locHead']), 4 if upgraded else 1.1)
+            self.assertEqual(float(fields['fireTime']), 0.1)
+            self.assertEqual(fields['ammoCountClipRelative'], '1')
+            reserves = [int(fields[k])*int(fields['clipSize']) for k in ('startAmmo','maxAmmo')]
+            self.assertEqual(reserves, [396,396] if upgraded else [120,240])
             self.assertEqual(fields['parentWeaponName'], name)
             for slot, kind in [('gunModel','view'), ('worldModel','world')]:
                 self.assertEqual(fields[slot], name+'_'+kind)

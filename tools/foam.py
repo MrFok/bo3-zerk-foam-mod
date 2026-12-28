@@ -49,7 +49,8 @@ def rifle(upgraded=False):
     name = UPGRADE if upgraded else WEAPON
     attrs = effect_fields('elite')
     attrs.update(weaponType='bullet', weaponClass='rifle', fireType='Full Auto', fireTime='0.1',
-                 fireDelay=0, clipSize=99 if upgraded else 24, startAmmo=5, maxAmmo=10, ammoCountClipRelative=1,
+                 fireDelay=0, clipSize=99 if upgraded else 24,
+                 startAmmo=4 if upgraded else 5, maxAmmo=4 if upgraded else 10, ammoCountClipRelative=1,
                  displayName='Revolter 99' if upgraded else 'Zerk Relay-24',
                  parentWeaponName=name, ammoName=name, clipName=name,
                  gunModel=name+'_view', worldModel=name+'_world', worldClipModel='',
@@ -58,12 +59,11 @@ def rifle(upgraded=False):
                  reloadTime=1.8, reloadEmptyTime=2.3, reloadAddTime=1.3, reloadEmptyAddTime=1.3,
                  raiseSoundPlayer='fd_spin', firstRaiseSoundPlayer='fd_spin')
     attrs.update(zip(RANGES, (100, 101, 1000, 1001, 1500, 1501)))
-    attrs.update(zip(DAMAGE, (85, 76, 65, 53, 47, 19)))
-    attrs.update(locHead=1.1, adsTransInTime=0.25, adsTransOutTime=0.25, sprintOutTime=0.3)
+    damage = (175,) * len(DAMAGE) if upgraded else (85, 76, 65, 53, 47, 19)
+    attrs.update(zip(DAMAGE, damage))
     if upgraded:
-        for key in DAMAGE:
-            attrs[key] *= 2
-        attrs.update(adsTransInTime=0.18, adsTransOutTime=0.18, sprintOutTime=0.21,
+        attrs.update(locHead=4,
+                     adsTransInTime=0.18, adsTransOutTime=0.18, sprintOutTime=0.21,
                      adsZoom1_focalLength=30, adsZoom2_focalLength=30, adsZoom3_focalLength=30)
         for stance in ('ads', 'hip'):
             for axis in ('Pitch', 'Yaw'):
@@ -72,6 +72,8 @@ def rifle(upgraded=False):
             attrs.update({stance+'ViewKickPitchMin': -30, stance+'ViewKickPitchMax': 33,
                           stance+'ViewKickYawMin': -33, stance+'ViewKickYawMax': 24,
                           stance+'ViewKickMinMagnitude': 6 if stance == 'ads' else 12})
+    else:
+        attrs.update(locHead=1.1, adsTransInTime=0.25, adsTransOutTime=0.25, sprintOutTime=0.3)
     for key, cue in [('reloadSound','reload'),('reloadEmptySound','reload_empty'),('emptyFireSound','empty')]:
         attrs[key] = 'fd_' + cue
         attrs[key+'Player'] = 'fd_'+cue+'_plr'
