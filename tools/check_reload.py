@@ -10,7 +10,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / '.build')]
 from PyCoD import xanim, xmodel
-from build import DEFAULT, MODELS, drum_reloads
+from build import DEFAULT, HAMR, MODELS, drum_reloads
 from tools.foam import rifle
 
 
@@ -102,6 +102,60 @@ def check_drum(model, source, fitted):
     np.testing.assert_allclose(grips, np.broadcast_to(grips[0],np.shape(grips)), atol=.002)
 
 
+def check_hamr(model, source, fitted):
+    original = {part.name.lower(): i for i, part in enumerate(source.parts)}
+    tracks = {part.name.lower(): i for i, part in enumerate(fitted.parts)}
+    hand = [name for name in original if name.startswith('j_') and name != 'j_bolt']
+    if fitted.notes or fitted.framerate != source.framerate:
+        raise ValueError('Unexpected HAMR sound notes or timing')
+    before = [frame.parts for frame in source.frames]
+    after = [frame.parts for frame in fitted.frames]
+    def hand_pose(poses, indices):
+        parts = [[frame[indices[joint]] for joint in hand] for frame in poses]
+        points = np.array([[part.offset for part in row] for row in parts])
+        axes = np.array([[part.matrix for part in row] for row in parts])
+        return np.concatenate((axes, (points - points[:, :1])[:, :, :, None]), axis=3)
+
+    np.testing.assert_allclose(hand_pose(before, original), hand_pose(after, tracks), atol=.0001)
+    bones = {b.name: b for b in model.bones}
+    surfaces = {}
+    for mesh in model.meshes:
+        if mesh.name not in ('magazine', 'spare', 'slider'):
+            continue
+        binding = {'magazine':'tag_clip', 'spare':'tag_ext_mag_animate',
+                   'slider':'tag_bolt_animate'}[mesh.name]
+        bone = bones[binding]
+        weights = [(model.bones.index(bone), 1.)]
+        if any(v.weights != weights for v in mesh.verts):
+            raise ValueError(f'Incorrect {mesh.name} binding')
+        surfaces[binding] = (np.array([v.offset for v in mesh.verts])-bone.offset) @ np.array(bone.matrix).T
+    for i, frame in enumerate(after):
+        if 36 <= i <= 69:
+            key = 'tag_ext_mag_animate' if i < 58 else 'tag_clip'
+            for joint, limit in (('thumb', .55), ('mid', 1.0), ('pinky', .95)):
+                point = relative_pose(frame[tracks[key]], frame[tracks[f'j_{joint}_le_3']])[0]
+                if np.linalg.norm(surfaces[key]-point, axis=1).min() > limit:
+                    raise ValueError(f'{joint} lost the HAMR drum on frame {i}')
+        if i in (0, len(after)-1):
+            spare = frame[tracks['tag_ext_mag_animate']]
+            vertices = surfaces['tag_ext_mag_animate'] @ spare.matrix + spare.offset
+            if (vertices @ [.75, 0., 1.]).max() >= 0:
+                raise ValueError('Spare drum visible at idle')
+        if i in (57, 58, 59):
+            main = frame[tracks['tag_clip']]
+            spare = frame[tracks['tag_ext_mag_animate']]
+            centers = []
+            for key, pose in (('tag_clip',main), ('tag_ext_mag_animate',spare)):
+                vertices = surfaces[key] @ pose.matrix + pose.offset
+                centers.append(vertices.mean(axis=0))
+            np.testing.assert_allclose(main.matrix, spare.matrix, atol=.0001)
+            a, b = centers
+            np.testing.assert_allclose(a/a[0], b/b[0], atol=.045)
+            if i == 58 and np.linalg.norm(a-b) > .25:
+                raise ValueError('Drums do not overlap at the handoff')
+    print(f'{len(hand)} HAMR arm and hand tracks verified,', end=' ')
+
+
 def check_arms(animation):
     tracks = {p.name.lower(): i for i, p in enumerate(animation.parts)}
     for side in ('le', 'ri'):
@@ -170,7 +224,17 @@ if __name__ == '__main__':
         geometry = json.loads((args.model_dir/'rig.json').read_text())['view']['geometry']
         for mark in ('rear_aim', 'front_aim'):
             np.testing.assert_allclose(geometry[mark][1:], eye[1:], atol=.002)
-    generated = drum_reloads(tools) if len(models) == 2 else {}
+    use_hamr = len(models) == 2 and HAMR.exists()
+    if use_hamr:
+        from tools.hamr import VIEW, drum_assets, read_motion
+        from zipfile import ZipFile
+        generated = drum_assets(tools, HAMR, MODELS)
+        with tempfile.TemporaryDirectory() as tmp:
+            view = Path(tmp)/VIEW.name
+            view.write_bytes(generated[VIEW])
+            models[1] = xmodel.Model.FromFile_Bin(str(view))
+    else:
+        generated = drum_reloads(tools) if len(models) == 2 else {}
     for action in ('reload', 'reloadEmpty'):
         if args.model_dir.resolve() in (ROOT/'rifle', MODELS) or args.model_dir.name == 'stock':
             path = folder/(weapon[action+'Anim'].replace('fd_relay18_', 'vm_ap9_')+'.XANIM_BIN')
@@ -190,6 +254,11 @@ if __name__ == '__main__':
                 dest.write_bytes(generated[Path('xanim_export/fd')/filename])
                 fitted = xanim.Anim.FromFile_Bin(str(dest))
             print(filename, end=' ')
-            check_drum(models[1], animation, fitted)
+            if use_hamr:
+                with tempfile.TemporaryDirectory() as tmp, ZipFile(HAMR) as archive:
+                    motion = read_motion(archive, 'reload_empty' if action == 'reloadEmpty' else 'reload', Path(tmp))
+                check_hamr(models[1], motion, fitted)
+            else:
+                check_drum(models[1], animation, fitted)
             check(models[1], fitted, upgrade[action+'Time'],
                   upgrade[action+'AddTime'], action == 'reloadEmpty')

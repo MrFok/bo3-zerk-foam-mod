@@ -164,6 +164,17 @@ class TestMod(unittest.TestCase):
         with self.assertRaises(ValueError):
             build.add_starting_rifle(SCRIPT.replace('on_player_connect','other'))
 
+    def test_invalid_hamr_archive_does_not_fall_back(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            foam.write(root/'share/raw'/build.SCRIPT, SCRIPT)
+            foam.write(root/'source_data/smg_standard.gdt', BASE)
+            archive = root/'Skye_BO2_HAMR.zip'
+            archive.write_bytes(b'unexpected input')
+            with self.assertRaisesRegex(ValueError, 'Skye_BO2_HAMR'):
+                build.plan(root, hamr=archive)
+            self.assertFalse((root/build.MANIFEST).exists())
+
     def test_staging(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -183,7 +194,7 @@ class TestMod(unittest.TestCase):
                     frame.parts = [xanim.FramePart((i,0,0),identity), xanim.FramePart((0,0,0),identity)]
                     anim.frames.append(frame)
                 anim.WriteFile_Bin(str(folder/f'vm_ap9_{action}.XANIM_BIN'),version=4)
-            data = build.plan(root)
+            data = build.plan(root, hamr=None)
             self.assertNotIn(b'.tga"',data[build.GDT])
             for suffix in 'cgns':
                 self.assertTrue(data[Path(f'model_export/fd/fd_relay18_{suffix}.tif')].startswith(b'II*'))

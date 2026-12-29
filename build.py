@@ -17,6 +17,7 @@ MOD = Path('mods/fd_relay')
 MANIFEST = MOD / 'fd-sources.json'
 GDT = Path('source_data/fd_relay.gdt')
 MODELS = ROOT/'rifle/relay24'
+HAMR = ROOT/'.build/hamr/Skye_BO2_HAMR.zip'
 SCRIPT = Path('scripts/zm/gametypes/_clientids.gsc')
 
 
@@ -106,20 +107,27 @@ def drum_reloads(tools):
     return data
 
 
-def plan(tools, model_dir=MODELS):
+def plan(tools, model_dir=MODELS, hamr=HAMR):
     from PIL import Image
     base = tools/'source_data/smg_standard.gdt'
     script = tools/'share/raw'/SCRIPT
     if not (base.is_file() and script.is_file()):
         raise FileNotFoundError(f'BO3 Mod Tools required. Expected {base} and {script}')
     data = {p.relative_to(ROOT/'bo3'):p.read_bytes() for p in (ROOT/'bo3').rglob('*') if p.is_file()}
-    data.update(drum_reloads(tools))
     for name in ('view.XMODEL_BIN','world.XMODEL_BIN','c.tga','g.tga','s.tga','n.tga'):
         file = 'fd_relay18_'+name
         data[Path('model_export/fd')/file] = (model_dir/file).read_bytes()
     for kind in ('view','world'):
         file = f'fd_relay18_upgraded_{kind}.XMODEL_BIN'
         data[Path('model_export/fd')/file] = (MODELS/file).read_bytes()
+    if hamr is not None and hamr.exists():
+        sys.path[:0] = [str(ROOT), str(ROOT/'.build')]
+        from tools.hamr import drum_assets
+        data.update(drum_assets(tools, hamr, MODELS))
+        print('Revolter 99: BO2 HAMR tactical and empty reloads (Skye)')
+    else:
+        print('Revolter 99: legacy AP9 reloads (no local HAMR archive selected)')
+        data.update(drum_reloads(tools))
     for asset in list(data):
         if asset.suffix == '.tga':
             out = io.BytesIO()

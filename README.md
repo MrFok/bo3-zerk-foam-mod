@@ -7,7 +7,7 @@ Start with **Zerk Relay-24**, a 24-dart automatic rifle. Pack-a-Punch turns it i
 | ![Zerk Relay-24 left](rifle/relay24/relay24-left.png) | ![Zerk Relay-24 right](rifle/relay24/relay24.png) |
 | ![Revolter 99 left](rifle/relay24/revolter99-left.png) | ![Revolter 99 right](rifle/relay24/revolter99.png) |
 
-These are offline renders of the exported models. The upgrade uses its own view and world meshes. Both rifles use the locally installed AP9 hand tracks and the balanced Dock reload sounds. The build fits the incoming Revolter drum to the support hand and rolls its feed tower into the receiver. Only the empty reload primes the slide.
+These are offline renders of the exported models. The upgrade uses its own view and world meshes. Relay uses the installed AP9 hand tracks. With the local HAMR pack, Revolter uses the BO2 drum exchange and palm strike. Only the empty reload pulls the side handle. Both rifles use the balanced Dock reload sounds.
 
 ## Balance review
 
@@ -36,7 +36,11 @@ The mod retains the internal weapon ID `fd_relay18` for existing scripts. The up
 
 ## Build
 
-Use Windows, Python 3.10+ with Pillow and [Treyarch's Mod Tools](https://steamcommunity.com/sharedfiles/filedetails/?id=770558798) in the BO3 Steam library. Finish first-run setup before linking. From the extracted directory run these commands in order.
+Use Windows, Python 3.10+ with Pillow and [Treyarch's Mod Tools](https://steamcommunity.com/sharedfiles/filedetails/?id=770558798) in the BO3 Steam library. Finish first-run setup before linking.
+
+For the Revolter HAMR reloads, install NumPy and place the original Skye BO2 HAMR archive at `.build/hamr/Skye_BO2_HAMR.zip`. The build verifies the archive and reads only the two standard first-person reloads. It adapts the animation to the Revolter view model locally. The archive and converted animations stay out of Git. Credit for the BO2 motion goes to Treyarch and for the BO3 port to Skye. Without the file, the build reports that it is using the legacy AP9 reloads. An unrecognized archive stops the build.
+
+From the extracted directory run these commands in order.
 
 ```powershell
 python -I -B build.py
