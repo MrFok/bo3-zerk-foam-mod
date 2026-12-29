@@ -4,13 +4,14 @@ import json
 import sys
 import tempfile
 from pathlib import Path
+from zipfile import ZipFile
 
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / '.build')]
 from PyCoD import xanim, xmodel
-from build import DEFAULT, HAMR, MODELS, drum_reloads
+from build import DEFAULT, GALIL, HAMR, MODELS, drum_reloads
 from tools.foam import rifle
 
 
@@ -102,12 +103,12 @@ def check_drum(model, source, fitted):
     np.testing.assert_allclose(grips, np.broadcast_to(grips[0],np.shape(grips)), atol=.002)
 
 
-def check_hamr(model, source, fitted):
+def check_hand_tracks(source, fitted):
     original = {part.name.lower(): i for i, part in enumerate(source.parts)}
     tracks = {part.name.lower(): i for i, part in enumerate(fitted.parts)}
     hand = [name for name in original if name.startswith('j_') and name != 'j_bolt']
     if fitted.notes or fitted.framerate != source.framerate:
-        raise ValueError('Unexpected HAMR sound notes or timing')
+        raise ValueError('Unexpected BO2 sound notes or timing')
     before = [frame.parts for frame in source.frames]
     after = [frame.parts for frame in fitted.frames]
     def hand_pose(poses, indices):
@@ -117,6 +118,38 @@ def check_hamr(model, source, fitted):
         return np.concatenate((axes, (points - points[:, :1])[:, :, :, None]), axis=3)
 
     np.testing.assert_allclose(hand_pose(before, original), hand_pose(after, tracks), atol=.0001)
+    print(f'{len(hand)} arm and hand tracks verified,', end=' ')
+
+
+def check_galil(model, fitted, empty):
+    tracks = {part.name.lower(): i for i, part in enumerate(fitted.parts)}
+    meshes = {mesh.name: mesh for mesh in model.meshes}
+    bones = {bone.name: bone for bone in model.bones}
+
+    def check_contact(mesh, tag, frames, limits):
+        bone = bones[tag]
+        surface = (np.array([v.offset for v in meshes[mesh].verts])-bone.offset) @ np.array(bone.matrix).T
+        for i in frames:
+            parts = fitted.frames[i].parts
+            for joint, limit in limits.items():
+                finger = parts[tracks[f'j_{joint}_le_3']]
+                point = relative_pose(parts[tracks[tag]], finger)[0]
+                if np.linalg.norm(surface-point, axis=1).min() > limit:
+                    raise ValueError(f'{joint} loses the Galil {mesh} at frame {i}')
+
+    check_contact('magazine', 'tag_clip', range(19, 26), {'thumb': .85, 'mid': .88})
+    check_contact('magazine', 'tag_clip', range(53, 65), {'thumb': .55, 'mid': .75})
+    if empty:
+        check_contact('slider', 'tag_bolt_animate', range(85, 95), {'mid': .55, 'ring': .72})
+    parts = fitted.frames[66].parts
+    seat, axes = relative_pose(parts[tracks['tag_weapon']], parts[tracks['tag_clip']])
+    np.testing.assert_allclose(seat, bones['tag_clip'].offset, atol=.005)
+    np.testing.assert_allclose(axes, np.array(bones['tag_clip'].matrix).T, atol=.002)
+
+
+def check_hamr(model, fitted):
+    tracks = {part.name.lower(): i for i, part in enumerate(fitted.parts)}
+    after = [frame.parts for frame in fitted.frames]
     bones = {b.name: b for b in model.bones}
     surfaces = {}
     for mesh in model.meshes:
@@ -153,7 +186,6 @@ def check_hamr(model, source, fitted):
             np.testing.assert_allclose(a/a[0], b/b[0], atol=.045)
             if i == 58 and np.linalg.norm(a-b) > .25:
                 raise ValueError('Drums do not overlap at the handoff')
-    print(f'{len(hand)} HAMR arm and hand tracks verified,', end=' ')
 
 
 def check_arms(animation):
@@ -224,41 +256,53 @@ if __name__ == '__main__':
         geometry = json.loads((args.model_dir/'rig.json').read_text())['view']['geometry']
         for mark in ('rear_aim', 'front_aim'):
             np.testing.assert_allclose(geometry[mark][1:], eye[1:], atol=.002)
-    use_hamr = len(models) == 2 and HAMR.exists()
-    if use_hamr:
-        from tools.hamr import VIEW, drum_assets, read_motion
-        from zipfile import ZipFile
-        generated = drum_assets(tools, HAMR, MODELS)
-        with tempfile.TemporaryDirectory() as tmp:
-            view = Path(tmp)/VIEW.name
-            view.write_bytes(generated[VIEW])
-            models[1] = xmodel.Model.FromFile_Bin(str(view))
-    else:
-        generated = drum_reloads(tools) if len(models) == 2 else {}
-    for action in ('reload', 'reloadEmpty'):
-        if args.model_dir.resolve() in (ROOT/'rifle', MODELS) or args.model_dir.name == 'stock':
-            path = folder/(weapon[action+'Anim'].replace('fd_relay18_', 'vm_ap9_')+'.XANIM_BIN')
+    rigs = {}
+    generated = {}
+    if len(models) == 2:
+        if GALIL.exists():
+            from tools.galil import GalilRig
+            rigs[0] = (GalilRig(), GALIL)
+            weapon.update(GalilRig.transfer)
+        if HAMR.exists():
+            from tools.hamr import HamrRig
+            rigs[1] = (HamrRig(), HAMR)
         else:
-            suffix = '_empty' if action == 'reloadEmpty' else ''
-            path = args.model_dir/('fd04_reload'+suffix+'.XANIM_BIN')
-        print(path.stem, end=' ')
-        animation = xanim.Anim.FromFile_Bin(str(path))
-        if path.name.startswith('fd04_'):
-            check_arms(animation)
-        check(model, animation, weapon[action+'Time'], weapon[action+'AddTime'], action == 'reloadEmpty')
-        if generated:
-            upgrade = rifle(True)
-            filename = upgrade[action+'Anim']+'.XANIM_BIN'
-            with tempfile.TemporaryDirectory() as tmp:
-                dest = Path(tmp)/filename
-                dest.write_bytes(generated[Path('xanim_export/fd')/filename])
-                fitted = xanim.Anim.FromFile_Bin(str(dest))
-            print(filename, end=' ')
-            if use_hamr:
-                with tempfile.TemporaryDirectory() as tmp, ZipFile(HAMR) as archive:
-                    motion = read_motion(archive, 'reload_empty' if action == 'reloadEmpty' else 'reload', Path(tmp))
-                check_hamr(models[1], motion, fitted)
-            else:
-                check_drum(models[1], animation, fitted)
-            check(models[1], fitted, upgrade[action+'Time'],
-                  upgrade[action+'AddTime'], action == 'reloadEmpty')
+            generated.update(drum_reloads(tools))
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        for index, (rig, archive) in rigs.items():
+            generated.update(rig.assets(tools, archive, MODELS))
+            view = tmp/rig.view.name
+            view.write_bytes(generated[rig.view])
+            models[index] = xmodel.Model.FromFile_Bin(str(view))
+        for action in ('reload', 'reloadEmpty'):
+            empty = action == 'reloadEmpty'
+            suffix = 'reload_empty' if empty else 'reload'
+            stock = folder/f'vm_ap9_{suffix}.XANIM_BIN'
+            for index, current in enumerate(models):
+                settings = rifle(True) if index else weapon
+                filename = settings[action+'Anim']+'.XANIM_BIN'
+                path = Path('xanim_export/fd')/filename
+                if path in generated:
+                    dest = tmp/filename
+                    dest.write_bytes(generated[path])
+                elif args.model_dir.resolve() in (ROOT/'rifle', MODELS) or args.model_dir.name == 'stock':
+                    dest = stock
+                else:
+                    dest = args.model_dir/f'fd04_{suffix}.XANIM_BIN'
+                print(dest.stem, end=' ')
+                animation = xanim.Anim.FromFile_Bin(str(dest))
+                if index in rigs:
+                    rig, archive = rigs[index]
+                    with ZipFile(archive) as source:
+                        original = rig.read_motion(source, suffix, tmp)
+                    check_hand_tracks(original, animation)
+                    if index:
+                        check_hamr(current, animation)
+                    else:
+                        check_galil(current, animation, empty)
+                elif index:
+                    check_drum(current, xanim.Anim.FromFile_Bin(str(stock)), animation)
+                elif dest.name.startswith('fd04_'):
+                    check_arms(animation)
+                check(current, animation, settings[action+'Time'], settings[action+'AddTime'], empty)

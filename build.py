@@ -18,10 +18,11 @@ MANIFEST = MOD / 'fd-sources.json'
 GDT = Path('source_data/fd_relay.gdt')
 MODELS = ROOT/'rifle/relay24'
 HAMR = ROOT/'.build/hamr/Skye_BO2_HAMR.zip'
+GALIL = ROOT/'.build/bo2galil/Skye_BO2_Galil.zip'
 SCRIPT = Path('scripts/zm/gametypes/_clientids.gsc')
 
 
-def combine_gdt(stock, custom):
+def combine_gdt(stock, custom, *, relay_transfer=None):
     base = re.search(r'"smg_standard_mp"\s*\(\s*"bulletweapon.gdf"\s*\)\s*\{([^{}]*)\}',stock)
     child = re.compile(r'"(fd_relay18(?:_upgraded)?)"\s*\[\s*"smg_standard_mp"\s*\]\s*\{([^{}]*)\}')
     if not base or sorted(m[1] for m in child.finditer(custom)) != ['fd_relay18', 'fd_relay18_upgraded']:
@@ -37,6 +38,9 @@ def combine_gdt(stock, custom):
         raise ValueError('Incomplete stock weapon data')
     def expand(match):
         attrs = {**values, **dict(key_value.findall(match[2]))}
+        if relay_transfer and match[1] == 'fd_relay18':
+            for key, seconds in relay_transfer.items():
+                attrs[key] = f'"{seconds}"'
         data = ''.join(f'\t\t"{k}" {v}\n' for k,v in attrs.items())
         return f'"{match[1]}" ( "bulletweapon.gdf" )\n\t{{\n{data}\t}}'
     return child.sub(expand, custom)
@@ -107,7 +111,7 @@ def drum_reloads(tools):
     return data
 
 
-def plan(tools, model_dir=MODELS, hamr=HAMR):
+def plan(tools, model_dir=MODELS, hamr=HAMR, galil=GALIL):
     from PIL import Image
     base = tools/'source_data/smg_standard.gdt'
     script = tools/'share/raw'/SCRIPT
@@ -120,10 +124,23 @@ def plan(tools, model_dir=MODELS, hamr=HAMR):
     for kind in ('view','world'):
         file = f'fd_relay18_upgraded_{kind}.XMODEL_BIN'
         data[Path('model_export/fd')/file] = (MODELS/file).read_bytes()
+    sys.path[:0] = [str(ROOT), str(ROOT/'.build')]
+    relay_transfer = None
+    if model_dir == MODELS and galil is not None and galil.exists():
+        from tools.galil import GalilRig
+        data.update(GalilRig().assets(tools, galil, MODELS))
+        relay_transfer = GalilRig.transfer
+        for action in ('reload', 'reload_empty'):
+            source = rf't7_viewmodels\\ap9\\vm_ap9_{action}.XANIM_BIN'.encode()
+            if data[GDT].count(source) != 1:
+                raise ValueError(f'Expected one Relay {action} animation definition')
+            data[GDT] = data[GDT].replace(source, rf'fd\\fd_relay18_{action}.XANIM_BIN'.encode())
+        print('Zerk Relay-24: BO2 Galil tactical and empty reloads (Skye)')
+    elif model_dir == MODELS:
+        print('Zerk Relay-24: AP9 reloads (no local Galil archive selected)')
     if hamr is not None and hamr.exists():
-        sys.path[:0] = [str(ROOT), str(ROOT/'.build')]
-        from tools.hamr import drum_assets
-        data.update(drum_assets(tools, hamr, MODELS))
+        from tools.hamr import HamrRig
+        data.update(HamrRig().assets(tools, hamr, MODELS))
         print('Revolter 99: BO2 HAMR tactical and empty reloads (Skye)')
     else:
         print('Revolter 99: legacy AP9 reloads (no local HAMR archive selected)')
@@ -135,7 +152,7 @@ def plan(tools, model_dir=MODELS, hamr=HAMR):
                 atlas.save(out, format='TIFF')
             data[asset.with_suffix('.tif')] = out.getvalue()
     data[GDT] = data[GDT].replace(b'.tga"', b'.tif"')
-    data[GDT] = combine_gdt(base.read_text(encoding='utf-8-sig'), data[GDT].decode()).encode()
+    data[GDT] = combine_gdt(base.read_text(encoding='utf-8-sig'), data[GDT].decode(), relay_transfer=relay_transfer).encode()
     data[MOD/SCRIPT] = add_starting_rifle(script.read_text(encoding='utf-8-sig')).encode()
     return data
 
@@ -197,6 +214,8 @@ def preview_plan(data,finish='stock'):
         elif path.suffix not in ('.tif', '.XANIM_BIN'):
             content = content.replace(b'fd_relay18',b'fd_relay04').replace(b'"fd_relay"',b'"fd_relay04"').replace(b'fd_relay.csv',b'fd_relay04.csv')
         target = re.sub(r'fd_relay(?:18)?','fd_relay04',path.as_posix())
+        if path.suffix == '.XANIM_BIN':
+            target = target.replace('fd_relay04_reload', 'fd04_reload')
         preview[Path(target)] = content
     folder = ROOT/'studio/out/zerk_galil/game'/finish
     gdt = Path('source_data/fd_relay04.gdt')

@@ -7,6 +7,7 @@ import unittest
 import wave
 from collections import Counter
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT/'.build')]
@@ -164,16 +165,44 @@ class TestMod(unittest.TestCase):
         with self.assertRaises(ValueError):
             build.add_starting_rifle(SCRIPT.replace('on_player_connect','other'))
 
-    def test_invalid_hamr_archive_does_not_fall_back(self):
+    def test_invalid_bo2_archive_does_not_fall_back(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             foam.write(root/'share/raw'/build.SCRIPT, SCRIPT)
             foam.write(root/'source_data/smg_standard.gdt', BASE)
-            archive = root/'Skye_BO2_HAMR.zip'
-            archive.write_bytes(b'unexpected input')
-            with self.assertRaisesRegex(ValueError, 'Skye_BO2_HAMR'):
-                build.plan(root, hamr=archive)
+            for name in ('Galil', 'HAMR'):
+                archive = root/f'Skye_BO2_{name}.zip'
+                archive.write_bytes(b'unexpected input')
+                options = dict(galil=None, hamr=None)
+                options[name.lower()] = archive
+                with self.assertRaisesRegex(ValueError, archive.stem):
+                    build.plan(root, **options)
             self.assertFalse((root/build.MANIFEST).exists())
+
+    def test_galil_staging_and_preview(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            foam.write(root/'share/raw'/build.SCRIPT, SCRIPT)
+            foam.write(root/'source_data/smg_standard.gdt', BASE)
+            archive = root/'Skye_BO2_Galil.zip'
+            archive.touch()
+            motions = {Path(f'xanim_export/fd/fd_relay18_{a}.XANIM_BIN'): b'\x00fd_relay18'+a.encode()
+                       for a in ('reload','reload_empty')}
+            with patch('tools.galil.GalilRig.assets', return_value=motions), \
+                    patch('build.drum_reloads', return_value={}) as legacy:
+                data = build.plan(root, galil=archive, hamr=None)
+                legacy.assert_called_once_with(root)
+            for files, gdt, name in ((data, build.GDT, 'fd_relay18'),
+                                     (build.preview_plan(data), Path('source_data/fd_relay04.gdt'), 'fd04')):
+                definitions = files[gdt]
+                self.assertNotIn(b'vm_ap9_reload', definitions)
+                for key, seconds in (('reloadAddTime', '1.32'), ('reloadEmptyAddTime', '1.35')):
+                    self.assertEqual(definitions.count(f'"{key}" "{seconds}"'.encode()), 1)
+                    self.assertEqual(definitions.count(f'"{key}" "1.3"'.encode()), 1)
+                for source, payload in motions.items():
+                    target = source.name.replace('fd_relay18', name)
+                    self.assertIn(rf'"filename" "fd\\{target}"'.encode(), definitions)
+                    self.assertEqual(files[source.with_name(target)], payload)
 
     def test_staging(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -194,7 +223,7 @@ class TestMod(unittest.TestCase):
                     frame.parts = [xanim.FramePart((i,0,0),identity), xanim.FramePart((0,0,0),identity)]
                     anim.frames.append(frame)
                 anim.WriteFile_Bin(str(folder/f'vm_ap9_{action}.XANIM_BIN'),version=4)
-            data = build.plan(root, hamr=None)
+            data = build.plan(root, hamr=None, galil=None)
             self.assertNotIn(b'.tga"',data[build.GDT])
             for suffix in 'cgns':
                 self.assertTrue(data[Path(f'model_export/fd/fd_relay18_{suffix}.tif')].startswith(b'II*'))
