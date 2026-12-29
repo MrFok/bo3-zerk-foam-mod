@@ -55,7 +55,7 @@ def rifle(upgraded=False):
                  parentWeaponName=name, ammoName=name, clipName=name,
                  gunModel=name+'_view', worldModel=name+'_world', worldClipModel='',
                  attachViewModel5='', attachWorldModel5='', hideTags='',
-                 reloadAnim=WEAPON+'_reload', reloadEmptyAnim=WEAPON+'_reload_empty',
+                 reloadAnim=name+'_reload', reloadEmptyAnim=name+'_reload_empty',
                  reloadTime=1.8, reloadEmptyTime=2.3, reloadAddTime=1.3, reloadEmptyAddTime=1.3,
                  raiseSoundPlayer='fd_spin', firstRaiseSoundPlayer='fd_spin')
     if upgraded:
@@ -159,10 +159,12 @@ def assets():
         materialCategory='Geometry', materialType='emissive_add', surfaceType='glass', colorMap=WEAPON+'_c',
         colorTint='0.45 1 0.42 1', scaleRGB=6)))
     for action in ('reload', 'reload_empty'):
-        data.append(definition(WEAPON+'_'+action, 'xanim', dict(
-            filename=fr't7_viewmodels\ap9\vm_ap9_{action}.XANIM_BIN',
-            model=r'weapons_t7\ap9_gremlin\wpn_t7_smg_ap9_skeleton.XMODEL_BIN',
-            type='relative', looping=0, useBones=0)))
+        for weapon, source in ((WEAPON, fr't7_viewmodels\ap9\vm_ap9_{action}'),
+                               (UPGRADE, fr'fd\{UPGRADE}_{action}')):
+            data.append(definition(weapon+'_'+action, 'xanim', dict(
+                filename=source+'.XANIM_BIN',
+                model=r'weapons_t7\ap9_gremlin\wpn_t7_smg_ap9_skeleton.XMODEL_BIN',
+                type='relative', looping=0, useBones=0)))
     for weapon in (WEAPON, UPGRADE):
         for suffix in ('view','world'):
             name = weapon+'_'+suffix

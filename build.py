@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import io
 import json
+import math
 import os
 import re
 import subprocess
@@ -49,6 +50,62 @@ def add_starting_rifle(source):
     return '#using scripts\\zm\\_zm_weapons;\n'+source+'\n'+(ROOT/'tools/register.gsc').read_text()
 
 
+def cross(a,b):
+    return (a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0])
+
+
+def unit(v):
+    length = math.hypot(*v)
+    return tuple(x/length for x in v)
+
+
+def fit_drum(animation):
+    tracks = {part.name.lower(): i for i, part in enumerate(animation.parts)}
+    wrist, clip = tracks['j_wrist_le'], tracks['tag_clip']
+    # Wrist-local tag_clip pose with the thumb on the side pad and the fingers
+    # around the front cover. AP9 exchanges magazines off screen at frame 28.
+    grip = (3.610, -.323, -4.645)
+    forward = (.561921, .221703, .796891)
+    side = (-.066048, -.948320, .310369)
+    # Roll the feed tower into line before the upward push finishes at 47.
+    release = {43: .10, 44: .35, 45: .66, 46: .94}
+    for i in range(28, 47):
+        parts = animation.frames[i].parts
+        hand, mag = parts[wrist], parts[clip]
+
+        def rotate(vector):
+            return tuple(sum(a*b for a,b in zip(column, vector)) for column in zip(*hand.matrix))
+
+        def blend(a, b, t):
+            return tuple(x+(y-x)*t for x,y in zip(a,b))
+
+        turn = release.get(i, 0)
+        held = tuple(a+b for a,b in zip(hand.offset, rotate(grip)))
+        mag.offset = blend(held, mag.offset, turn*turn)
+        x = unit(blend(rotate(forward), mag.matrix[0], turn))
+        y = blend(rotate(side), mag.matrix[1], turn)
+        z = unit(cross(x,y))
+        mag.matrix = [x, cross(z,x), z]
+    animation.notes = []
+
+
+def drum_reloads(tools):
+    sys.path.insert(0, str(ROOT/'.build'))
+    from PyCoD import xanim
+    source = tools/'xanim_export/t7_viewmodels/ap9'
+    data = {}
+    with tempfile.TemporaryDirectory() as folder:
+        for action, length in (('reload', 69), ('reload_empty', 84)):
+            anim = xanim.Anim.FromFile_Bin(str(source/f'vm_ap9_{action}.XANIM_BIN'))
+            if anim.framerate != 30 or len(anim.frames) != length:
+                raise ValueError(f'Unexpected AP9 {action} timing')
+            fit_drum(anim)
+            path = Path(folder)/f'fd_relay18_upgraded_{action}.XANIM_BIN'
+            anim.WriteFile_Bin(str(path), version=anim.version)
+            data[Path('xanim_export/fd')/path.name] = path.read_bytes()
+    return data
+
+
 def plan(tools, model_dir=MODELS):
     from PIL import Image
     base = tools/'source_data/smg_standard.gdt'
@@ -56,6 +113,7 @@ def plan(tools, model_dir=MODELS):
     if not (base.is_file() and script.is_file()):
         raise FileNotFoundError(f'BO3 Mod Tools required. Expected {base} and {script}')
     data = {p.relative_to(ROOT/'bo3'):p.read_bytes() for p in (ROOT/'bo3').rglob('*') if p.is_file()}
+    data.update(drum_reloads(tools))
     for name in ('view.XMODEL_BIN','world.XMODEL_BIN','c.tga','g.tga','s.tga','n.tga'):
         file = 'fd_relay18_'+name
         data[Path('model_export/fd')/file] = (model_dir/file).read_bytes()
@@ -122,13 +180,13 @@ def preview_plan(data,finish='stock'):
         if path == GDT:
             start = content.index(b'"fd_relay18_c" ( "image.gdf" )')
             content = b'{\n' + content[start:]
-        elif path.parts[0] not in ('mods','model_export') and path.name != 'fd_relay.csv':
+        elif path.parts[0] not in ('mods','model_export','xanim_export') and path.name != 'fd_relay.csv':
             continue
         elif path.parts[0] == 'model_export' and not path.name.startswith('fd_relay18'):
             continue
         if path.suffix == '.XMODEL_BIN':
             content = preview_model(content)
-        elif path.suffix != '.tif':
+        elif path.suffix not in ('.tif', '.XANIM_BIN'):
             content = content.replace(b'fd_relay18',b'fd_relay04').replace(b'"fd_relay"',b'"fd_relay04"').replace(b'fd_relay.csv',b'fd_relay04.csv')
         target = re.sub(r'fd_relay(?:18)?','fd_relay04',path.as_posix())
         preview[Path(target)] = content
@@ -185,6 +243,7 @@ def verify_zone(mod,finish='stock'):
     required = {'weapon,fd_relay18','xmodel,fd_relay18_view','xmodel,fd_relay18_world',
                 'weapon,fd_relay18_upgraded','xmodel,fd_relay18_upgraded_view','xmodel,fd_relay18_upgraded_world',
                 'xanim,fd_relay18_reload','xanim,fd_relay18_reload_empty',
+                'xanim,fd_relay18_upgraded_reload','xanim,fd_relay18_upgraded_reload_empty',
                 'scriptparsetree,scripts/zm/gametypes/_clientids.gsc','impactsoundstable,fd_elite_impact'}
     required.add('material,mc/fd_relay18_dot')
     required.update('image,fd_relay18_'+suffix for suffix in 'cgns')

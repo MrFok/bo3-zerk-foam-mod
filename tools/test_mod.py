@@ -9,8 +9,9 @@ from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT))
+sys.path[:0] = [str(ROOT), str(ROOT/'.build')]
 import build
+from PyCoD import xanim
 from tools import foam
 
 BASE = '''
@@ -44,15 +45,20 @@ class TestMod(unittest.TestCase):
         aliases = Path('share/raw/sound/aliases/fd_relay.csv')
         data = {build.GDT: build.combine_gdt(BASE,(foam.BO3/build.GDT).read_text()).encode(),
                 aliases: (foam.BO3/aliases).read_bytes()}
+        for action in ('reload','reload_empty'):
+            data[Path(f'xanim_export/fd/fd_relay18_upgraded_{action}.XANIM_BIN')] = b'\x00fd_relay18'
         result = build.preview_plan(data)
         gdt = result[Path('source_data/fd_relay04.gdt')]
         dot = gdt.split(b'"fd_relay04_dot" ( "material.gdf" )')[1].split(b'}')[0]
         self.assertIn(b'"materialType" "emissive_add"', dot)
         self.assertIn(b'"colorMap" "fd_relay04_c"', dot)
         self.assertIn(b'"surfaceType" "glass"', dot)
-        self.assertFalse(any(path.suffix.lower()=='.xanim_bin' for path in result))
         for key,action in [('reloadAnim','reload'),('reloadEmptyAnim','reload_empty')]:
             self.assertIn(f'"{key}" "fd04_{action}"'.encode(),gdt)
+            drum = f'fd_relay04_upgraded_{action}'
+            self.assertIn(f'"{key}" "{drum}"'.encode(),gdt)
+            self.assertIn(rf'"filename" "fd\\{drum}.XANIM_BIN"'.encode(),gdt)
+            self.assertEqual(result[Path(f'xanim_export/fd/{drum}.XANIM_BIN')], b'\x00fd_relay18')
             self.assertIn(rf'"filename" "t7_viewmodels\\ap9\\vm_ap9_{action}.XANIM_BIN"'.encode(),gdt)
             self.assertNotIn(b'fly_ap9_',gdt)
             self.assertIn(Path('sound_assets/fd')/f'fd04_{action}.wav',result)
@@ -103,6 +109,8 @@ class TestMod(unittest.TestCase):
             reserves = [int(fields[k])*int(fields['clipSize']) for k in ('startAmmo','maxAmmo')]
             self.assertEqual(reserves, [396,396] if upgraded else [120,240])
             self.assertEqual(fields['parentWeaponName'], name)
+            self.assertEqual(fields['reloadAnim'], name+'_reload')
+            self.assertEqual(fields['reloadEmptyAnim'], name+'_reload_empty')
             for slot, kind in [('gunModel','view'), ('worldModel','world')]:
                 self.assertEqual(fields[slot], name+'_'+kind)
                 self.assertTrue((build.MODELS/(fields[slot]+'.XMODEL_BIN')).is_file())
@@ -163,6 +171,18 @@ class TestMod(unittest.TestCase):
             base = root/'source_data/smg_standard.gdt'
             foam.write(original,SCRIPT)
             foam.write(base,BASE)
+            folder = root/'xanim_export/t7_viewmodels/ap9'
+            folder.mkdir(parents=True)
+            identity = [(1,0,0), (0,1,0), (0,0,1)]
+            for action, length in (('reload',69), ('reload_empty',84)):
+                anim = xanim.Anim()
+                anim.parts = [xanim.PartInfo('j_wrist_le'), xanim.PartInfo('tag_clip')]
+                anim.framerate = 30
+                for i in range(length):
+                    frame = xanim.Frame(i)
+                    frame.parts = [xanim.FramePart((i,0,0),identity), xanim.FramePart((0,0,0),identity)]
+                    anim.frames.append(frame)
+                anim.WriteFile_Bin(str(folder/f'vm_ap9_{action}.XANIM_BIN'),version=4)
             data = build.plan(root)
             self.assertNotIn(b'.tga"',data[build.GDT])
             for suffix in 'cgns':
@@ -172,6 +192,15 @@ class TestMod(unittest.TestCase):
             self.assertIn(b'"specColorMap" "fd_relay18_s"',data[build.GDT])
             build.stage(root,data)
             build.stage(root,data)
+            for action in ('reload','reload_empty'):
+                path = root/'xanim_export/fd'/f'fd_relay18_upgraded_{action}.XANIM_BIN'
+                frames = xanim.Anim.FromFile_Bin(str(path)).frames
+                for i in (27,47):
+                    self.assertEqual(frames[i].parts[1].offset, (0,0,0))
+                for i in (28,35,42):
+                    hand, clip = frames[i].parts
+                    self.assertEqual(hand.offset, (i,0,0))
+                    self.assertAlmostEqual(clip.offset[0]-hand.offset[0], 3.610, places=4)
             self.assertEqual(original.read_text(),SCRIPT)
             self.assertEqual(base.read_text(),BASE)
             self.assertIn('fd_first_spawn', (root/build.MOD/build.SCRIPT).read_text())

@@ -517,9 +517,25 @@
 		"looping" "0"
 		"useBones" "0"
 	}
+	"fd_relay18_upgraded_reload" ( "xanim.gdf" )
+	{
+		"filename" "fd\\fd_relay18_upgraded_reload.XANIM_BIN"
+		"model" "weapons_t7\\ap9_gremlin\\wpn_t7_smg_ap9_skeleton.XMODEL_BIN"
+		"type" "relative"
+		"looping" "0"
+		"useBones" "0"
+	}
 	"fd_relay18_reload_empty" ( "xanim.gdf" )
 	{
 		"filename" "t7_viewmodels\\ap9\\vm_ap9_reload_empty.XANIM_BIN"
+		"model" "weapons_t7\\ap9_gremlin\\wpn_t7_smg_ap9_skeleton.XMODEL_BIN"
+		"type" "relative"
+		"looping" "0"
+		"useBones" "0"
+	}
+	"fd_relay18_upgraded_reload_empty" ( "xanim.gdf" )
+	{
+		"filename" "fd\\fd_relay18_upgraded_reload_empty.XANIM_BIN"
 		"model" "weapons_t7\\ap9_gremlin\\wpn_t7_smg_ap9_skeleton.XMODEL_BIN"
 		"type" "relative"
 		"looping" "0"
@@ -678,8 +694,8 @@
 		"attachViewModel5" ""
 		"attachWorldModel5" ""
 		"hideTags" ""
-		"reloadAnim" "fd_relay18_reload"
-		"reloadEmptyAnim" "fd_relay18_reload_empty"
+		"reloadAnim" "fd_relay18_upgraded_reload"
+		"reloadEmptyAnim" "fd_relay18_upgraded_reload_empty"
 		"reloadTime" "1.8"
 		"reloadEmptyTime" "2.3"
 		"reloadAddTime" "1.3"

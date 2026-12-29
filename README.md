@@ -7,7 +7,7 @@ Start with **Zerk Relay-24**, a 24-dart automatic rifle. Pack-a-Punch turns it i
 | ![Zerk Relay-24 left](rifle/relay24/relay24-left.png) | ![Zerk Relay-24 right](rifle/relay24/relay24.png) |
 | ![Revolter 99 left](rifle/relay24/revolter99-left.png) | ![Revolter 99 right](rifle/relay24/revolter99.png) |
 
-These are offline renders of the exported models. The upgrade uses its own view and world meshes. Both rifles reference the locally installed AP9 hand tracks and play the balanced Dock reload sounds. Only the empty reload primes the slide.
+These are offline renders of the exported models. The upgrade uses its own view and world meshes. Both rifles use the locally installed AP9 hand tracks and the balanced Dock reload sounds. The build fits the incoming Revolter drum to the support hand and rolls its feed tower into the receiver. Only the empty reload primes the slide.
 
 ## Balance review
 

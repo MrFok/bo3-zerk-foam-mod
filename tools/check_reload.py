@@ -2,6 +2,7 @@
 import argparse
 import json
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -9,7 +10,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / '.build')]
 from PyCoD import xanim, xmodel
-from build import DEFAULT, MODELS
+from build import DEFAULT, MODELS, drum_reloads
 from tools.foam import rifle
 
 
@@ -69,6 +70,36 @@ def check(model, animation, duration, transfer, empty):
     threshold = .1 if 'tag_ext_mag_animate' in bones else 1
     if (travel.max() > threshold) != empty or travel[-1] > .1:
         raise ValueError('Unexpected charging handle movement')
+
+
+def check_drum(model, source, fitted):
+    tracks = {part.name.lower(): i for i, part in enumerate(source.parts)}
+    clip = tracks['tag_clip']
+    bone = next(b for b in model.bones if b.name == 'tag_clip')
+    drum = next(mesh for mesh in model.meshes if mesh.name == 'magazine')
+    surface = np.array([v.offset for v in drum.verts]) - bone.offset
+    if fitted.notes or fitted.framerate != source.framerate:
+        raise ValueError('Unexpected drum sound notes or timing')
+    grips = []
+    for i, (original, frame) in enumerate(zip(source.frames, fitted.frames, strict=True)):
+        for j, (before, after) in enumerate(zip(original.parts, frame.parts, strict=True)):
+            if j == clip and 28 <= i < 47:
+                continue
+            if before.offset != after.offset or before.matrix != after.matrix:
+                raise ValueError(f'Unexpected change to {source.parts[j].name} at frame {i}')
+        if 28 <= i <= 45:
+            mag = frame.parts[clip]
+            if i <= 42:
+                offset, basis = relative_pose(frame.parts[tracks['j_wrist_le']], mag)
+                grips.append(np.column_stack((basis, offset)))
+            # Distal joints sit inside the fingers, farther from the cover
+            # than the skin. The old AP9 grip missed both by over one unit.
+            for finger, limit in (('thumb', .75), ('mid', .85)):
+                joint = frame.parts[tracks[f'j_{finger}_le_3']]
+                local = np.array(bone.matrix).T @ relative_pose(mag, joint)[0]
+                if np.min(np.linalg.norm(surface-local, axis=1)) > limit:
+                    raise ValueError(f'{finger} loses the incoming drum at frame {i}')
+    np.testing.assert_allclose(grips, np.broadcast_to(grips[0],np.shape(grips)), atol=.002)
 
 
 def check_arms(animation):
@@ -139,6 +170,7 @@ if __name__ == '__main__':
         geometry = json.loads((args.model_dir/'rig.json').read_text())['view']['geometry']
         for mark in ('rear_aim', 'front_aim'):
             np.testing.assert_allclose(geometry[mark][1:], eye[1:], atol=.002)
+    generated = drum_reloads(tools) if len(models) == 2 else {}
     for action in ('reload', 'reloadEmpty'):
         if args.model_dir.resolve() in (ROOT/'rifle', MODELS) or args.model_dir.name == 'stock':
             path = folder/(weapon[action+'Anim'].replace('fd_relay18_', 'vm_ap9_')+'.XANIM_BIN')
@@ -149,6 +181,15 @@ if __name__ == '__main__':
         animation = xanim.Anim.FromFile_Bin(str(path))
         if path.name.startswith('fd04_'):
             check_arms(animation)
-        for current in models:
-            check(current, animation, weapon[action+'Time'],
-                  weapon[action+'AddTime'], action == 'reloadEmpty')
+        check(model, animation, weapon[action+'Time'], weapon[action+'AddTime'], action == 'reloadEmpty')
+        if generated:
+            upgrade = rifle(True)
+            filename = upgrade[action+'Anim']+'.XANIM_BIN'
+            with tempfile.TemporaryDirectory() as tmp:
+                dest = Path(tmp)/filename
+                dest.write_bytes(generated[Path('xanim_export/fd')/filename])
+                fitted = xanim.Anim.FromFile_Bin(str(dest))
+            print(filename, end=' ')
+            check_drum(models[1], animation, fitted)
+            check(models[1], fitted, upgrade[action+'Time'],
+                  upgrade[action+'AddTime'], action == 'reloadEmpty')

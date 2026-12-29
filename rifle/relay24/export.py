@@ -32,41 +32,102 @@ def visible():
 
 
 def drum():
+    from studio.modifiers import cut
+
     # The short feed tower follows tag_clip. The cassette axis is parallel to the darts.
     box("G Feed tower", O, 14.48, 17.53, -0.49, 0.49, -5.16, -1.66, 0.078)
     box("G Catch", C, 14.40, 17.63, -0.56, 0.56, -4.03, -3.75, 0.056)
     for s in (-1, 1):
         box("G Guide", SLATE, 14.78, 17.29, 0.48 * s, 0.54 * s, -4.74, -4.14, 0.028)
-    z = -7.06
-    lathe(
-        "G Winding shell",
-        O,
-        "X",
-        0,
-        z,
-        [(14.42, 2.41), (14.64, 2.61), (17.52, 2.61), (17.74, 2.41)],
-        0.065,
-        80,
-    )
-    tube("G Parting seam", C, "X", 0, z, 16.03, 16.11, 2.628, 2.59, 0.012)
-    for x, side in ((14.44, -1), (17.72, 1)):
+    x, z = 16.04, -7.06
+    shoulder = [(-1.32, -5.04), (-0.67, -4.38), (-0.53, -4.04),
+                (0.53, -4.04), (0.67, -4.38), (1.32, -5.04)]
+    panel("G Feed transition", O, shoulder, 14.66, 17.42, 0.074, 0.14, "X")
+    cyl("G Parting seam", C, "X", 0, z, 15.94, 16.14, 2.46, 0.022, 96)
 
-        def faces(offset, length):
-            return sorted((x + side * offset, x + side * (offset + length)))
+    def polar(radius, angle):
+        return radius * cos(angle), z + radius * sin(angle)
 
-        tube("G Bumper", R, "X", 0, z, *faces(-0.26, 0.29), 2.65, 2.38, 0.045)
-        cyl("G Spool face", BLUE, "X", 0, z, *faces(-0.05, 0.12), 2.41, 0.044, 72)
-        tube("G Dial rim", WHITE, "X", 0, z, *faces(0.055, 0.052), 2.23, 2.086, 0.019)
-        tube("G Index bed", C, "X", 0, z, *faces(0.061, 0.051), 1.97, 1.34, 0.024)
-        for j in range(12):
-            a = j * pi / 6
-            u, v = cos(a) * 1.65, sin(a) * 1.65
-            cyl("G Dart socket", SLATE, "X", u, z + v, *faces(0.10, 0.045), 0.252, 0.016, 24)
-            cyl("G Dart button", O, "X", u, z + v, *faces(0.13, 0.07), 0.185, 0.027, 24)
-        cyl("G Hub", SLATE, "X", 0, z, *faces(0.04, 0.18), 1.11, 0.065)
-        tube("G Hub gasket", K, "X", 0, z, *faces(0.21, 0.065), 0.87, 0.71, 0.018)
-        cyl("G Hub lock", O, "X", 0, z, *faces(0.20, 0.12), 0.69, 0.052)
-        box("G Key", C, *faces(0.31, 0.086), -0.48, 0.48, z - 0.096, z + 0.096, 0.033)
+    def arc(radius, half_width, angle, span, steps):
+        angles = [angle + span * (2 * i / steps - 1) for i in range(steps + 1)]
+        points = []
+        for sign in (1, -1):
+            points.extend(polar(radius + sign * half_width, a) for a in angles)
+            a = angles[-1]
+            y, h = polar(radius, a)
+            for i in range(1, 10):
+                offset = a + i * pi / 10
+                points.append((y + sign * half_width * cos(offset), h + sign * half_width * sin(offset)))
+            angles.reverse()
+        return points
+
+    for s in (-1, 1):
+        def depth(d):
+            return x + s * d
+
+        lathe("G Winding shell", O, "X", 0, z,
+              [(depth(0.022), 2.50), (depth(0.71), 2.50), (depth(0.83), 2.56),
+               (depth(1), 2.56), (depth(1.24), 2.49)], 0, 256)
+        pad = [(15.01, -0.22), (15.32, -0.61), (16.76, -0.61), (17.07, -0.22),
+               (17.07, 0.22), (16.76, 0.61), (15.32, 0.61), (15.01, 0.22)]
+        panel("G Side bolster", O, [(u, z + h) for u, h in pad], s * 2.33, s * 2.58, 0.065, 0.22)
+        panel("G Grip pad", R, [(x + (u - x) * 0.85, z + h * 0.77) for u, h in pad],
+              s * 2.52, s * 2.64, 0.046, 0.20)
+        for u in (15.68, 16.04, 16.40):
+            box("G Grip tread", SLATE, u - 0.063, u + 0.063, s * 2.60, s * 2.67,
+                z - 0.30, z + 0.30, 0.022, 0.06)
+
+        def mold(name, mat, profile, bevel, sides=72):
+            return lathe("G " + name, mat, "X", 0, z,
+                         [(depth(d), r) for d, r in profile], bevel, sides, True)
+
+        mold("Bumper", R, [(1.03, 2.51), (1.10, 2.625), (1.28, 2.625),
+                           (1.40, 2.52), (1.40, 2.35), (1.03, 2.35)], 0.04, 96)
+        mold("Cover rim", BLUE, [(1.22, 2.47), (1.41, 2.50), (1.56, 2.37),
+                                (1.56, 2.09), (1.44, 1.98), (1.22, 1.98)], 0.044, 96)
+        for a in (0, pi):
+            panel("G Rim inlay", WHITE, arc(2.235, 0.083, a, 1.12, 56),
+                  depth(1.52), depth(1.58), 0.018, axis="X")
+
+        panel("G Feed apron", BLUE, [(-0.96, -5.04), (-0.46, -4.30), (0.46, -4.30),
+                                     (0.96, -5.04), (0.49, -5.24), (-0.49, -5.24)],
+              depth(1.21), depth(1.60), 0.05, 0.16, "X")
+        for a in (pi / 2, -pi / 2):
+            y, h = polar(2.29, a)
+            cyl("G Screw well", C, "X", y, h, depth(1.52), depth(1.615), 0.148, 0.019, 40)
+            cyl("G Fastener", H, "X", y, h, depth(1.58), depth(1.628), 0.091, 0.01, 32)
+            box("G Screw slot", K, depth(1.62), depth(1.638),
+                y - 0.055, y + 0.055, h - 0.014, h + 0.014, 0.004)
+
+        cover = mold("Cassette", BLUE, [(1.25, 2.11), (1.46, 2.11), (1.46, 1.25),
+                                         (1.56, 1.09), (1.56, 1.00), (1.25, 1.00)], 0.03, 96)
+        cyl("G Spool bed", C, "X", 0, z, depth(1.19), depth(1.32), 2.06, 0.02, 80)
+        if s < 0:
+            for a in (0, pi):
+                cut(cover, panel("G Window tool", K, arc(1.62, 0.24, a, 0.86, 36),
+                                 depth(1.15), depth(1.65), None, axis="X"))
+                for i in range(-3, 4):
+                    angle = a + i * 0.29
+                    vane = [polar(r, angle + offset) for r, offset in
+                            [(1.33, -0.04), (1.89, -0.03), (1.89, 0.03), (1.33, 0.04)]]
+                    panel("G Rotor vane", SLATE, vane, depth(1.28), depth(1.37), 0.025, 0.02, "X")
+            mold("Follower", O, [(1.29, 1.68), (1.35, 1.68), (1.35, 1.50), (1.29, 1.50)], 0.016)
+            cyl("G Ratchet", SLATE, "X", 0, z, 14.57, 14.77, 0.91, 0.055, 128)
+            mold("Thumb recess", R, [(1.43, 0.81), (1.51, 0.81), (1.51, 0.68),
+                                     (1.43, 0.68)], 0.022, 104)
+            handle = [(-0.93, -0.31), (-0.74, -0.66), (0.93, 0.31), (0.74, 0.66)]
+            panel("G Winding handle", O, [(y, z + h) for y, h in handle],
+                  14.39, 14.66, 0.075, 0.19, "X")
+            cyl("G Winding pivot", O, "X", 0, z, 14.37, 14.64, 0.32, 0.048)
+            cyl("G Pivot pin", C, "X", 0, z, 14.35, 14.40, 0.152, 0.016)
+        else:
+            cyl("G Axle cap", O, "X", 0, z, 17.29, 17.52, 0.91, 0.056, 128)
+            bolt = [(-0.4, 0.50), (0.64, 0.50), (0.58, 0.26), (0.09, 0.07),
+                    (0.32, 0.07), (-0.22, -0.22), (0.42, -0.22), (0.31, -0.50),
+                    (-0.64, -0.50), (-0.58, -0.26), (-0.09, -0.07), (-0.32, -0.07),
+                    (0.22, 0.22), (-0.45, 0.22)]
+            panel("G Inlaid bolt", WHITE, [(y, z + h) for y, h in bolt],
+                  17.49, 17.55, 0.012, 0.016, "X")
 
 
 def scope():
