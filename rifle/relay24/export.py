@@ -12,7 +12,7 @@ OUT = Path(__file__).resolve().parent
 BASE = OUT.parents[1]
 sys.path[:0] = [str(BASE), str(BASE / ".build")]
 from PyCoD import xmodel as xm
-from studio.mesh import box, cyl, lathe, panel, sweep
+from studio.mesh import box, cyl, fillet, lathe, panel, sweep
 from studio.specs import INCH, C, H, K, O, R
 
 BLUE = "mat_cobalt_abs"
@@ -132,66 +132,64 @@ def drum():
 
 def scope():
     # The AP9 upper optic track raises the view-model sight line by 0.4 game units.
-    z = 1.98 + 0.4 * 5.48 / (6.30243 - 1.60243)
+    view_scale = (6.30243 - 1.60243) / 5.48
+    z = 1.98 + 0.4 / view_scale
 
-    # Follow the upper ADS eye rays with a rounded, wider-than-tall window.
+    # Flare the bore along the ADS rays, leaving the full rim visible at 16:9.
     rear, front = 9.20, 10.74
     angles = [2 * pi * i / 96 for i in range(96)]
 
     def section(x, margin):
         distance = 3.02767 + 4.952 + (x - 16) * 0.78
-        width = distance * 0.205 / 0.86 + margin
-        height = distance * 0.155 / 0.858 + margin
-        points = []
-        for angle in angles:
-            y, h = cos(angle), sin(angle)
-            r = (abs(y) ** 2.8 + abs(h) ** 2.8) ** (-1 / 2.8)
-            points.append((x, y * r * width, z + h * r * height))
-        return points
+        radius = distance * .1825 / view_scale + margin
+        return [(x, radius * cos(a), z + radius * sin(a)) for a in angles]
 
     def mold(name, material, profile):
         sweep("C Optic " + name, material, [section(x, m) for x, m in profile], loop=True)
 
     # The rear face rolls from a thin rubber seal into the recessed orange lip.
-    mold("liner", K, [(rear, 0.046), (rear + .042, .018), (front, 0),
-                      (front, .036), (rear + .05, .064), (rear, .064)])
-    mold("seal", R, [(rear - .012, .055), (rear + .022, .032), (rear + .08, .04),
-                     (rear + .08, .087), (rear + .004, .086), (rear - .012, .072)])
-    mold("inlay", O, [(rear - .004, .074), (rear + .01, .066), (rear + .128, .07),
-                      (rear + .128, .104), (rear + .022, .106), (rear - .004, .091)])
-    mold("hood", BLUE, [(rear + .009, .096), (rear + .05, .087), (rear + .21, .049),
-                        (front - .13, .024), (front - .13, .123), (9.42, .135),
-                        (9.29, .148), (9.24, .141), (rear + .009, .12)])
-    mold("split", C, [(9.38, .13), (9.38, .146), (9.43, .146), (9.43, .12)])
-    mold("cap", WHITE, [(9.41, .121), (9.41, .141), (9.46, .152), (9.68, .155),
-                        (10.34, .14), (10.39, .126), (10.39, .106)])
-    mold("front bumper", O, [(10.56, .029), (front + .01, .022), (front + .01, .082),
-                             (front - .015, .111), (10.63, .129), (10.56, .119)])
+    mold("liner", K, [(rear, .024), (rear + .042, .012), (front, 0),
+                      (front, .022), (rear + .05, .035), (rear, .035)])
+    mold("seal", R, [(rear - .012, .029), (rear + .022, .018), (rear + .08, .024),
+                     (rear + .08, .047), (rear + .004, .046), (rear - .012, .038)])
+    mold("inlay", O, [(rear - .004, .039), (rear + .01, .036), (rear + .128, .04),
+                      (rear + .128, .060), (rear + .022, .061), (rear - .004, .052)])
+    mold("hood", BLUE, [(rear + .009, .055), (rear + .05, .050), (rear + .21, .026),
+                        (front - .13, .014), (front - .13, .068), (9.42, .076),
+                        (9.29, .082), (9.24, .079), (rear + .009, .070)])
+    mold("split", C, [(9.38, .072), (9.38, .081), (9.43, .081), (9.43, .067)])
+    mold("cap", WHITE, [(9.41, .068), (9.41, .079), (9.46, .084), (9.68, .086),
+                        (10.34, .078), (10.39, .071), (10.39, .059)])
+    mold("front bumper", O, [(10.56, .016), (front + .01, .012), (front + .01, .046),
+                             (front - .015, .062), (10.63, .072), (10.56, .067)])
 
     for side in (-1, 1):
         # Rounded cheeks protect the inset screws on the two shell halves.
-        cheek = [(.678, .313), (.866, .254), (.946, .12), (.946, -.12),
-                 (.866, -.254), (.678, -.313), (.727, 0)]
-        panel("C Cheek", BLUE, [(side*y, z+h) for y,h in cheek], 9.23, 9.53, .027, .078, "X")
+        cheek = [(.578, .313), (.727, .254), (.807, .12), (.807, -.12),
+                 (.727, -.254), (.578, -.313), (.629, -.165), (.646, 0), (.629, .165)]
+        # Denser fillets leave sliver triangles below the exporter's minimum altitude.
+        edge = fillet([(side*y, z+h) for y, h in cheek], .078, steps=2)
+        panel("C Optic cheek", BLUE, edge, 9.23, 9.53, .027, axis="X")
         for h in (-.152, .152):
-            y = .822 * side
+            y = .683 * side
             cyl("C Optic screw socket", C, "X", y, z+h, 9.222, 9.254, .046, 0, 32)
             cyl("C Optic screw", H, "X", y, z+h, 9.218, 9.228, .028, 0, 24)
             box("C Optic screw slot", K, 9.214, 9.22, y-.017, y+.017, z+h-.005, z+h+.005, 0)
             box("C Optic cross", K, 9.213, 9.22, y-.005, y+.005, z+h-.017, z+h+.017, 0)
-        box("C Optic latch bed", C, 9.214, 9.26, side*.81, side*.918, z-.081, z+.081, 0, .04)
-        box("C Optic latch", O, 9.193, 9.23, side*.832, side*.896, z-.06, z+.06, .009, .025)
-        cyl("C Button seat", SLATE, "Y", 9.95, z, side*.88, side*.976, .191, .019)
-        cyl("C Button gasket", C, "Y", 9.95, z, side*.961, side*.984, .152, .006)
-        cyl("C Release", O, "Y", 9.95, z, side*.974, side*1.01, .13, .014)
+        box("C Optic latch bed", C, 9.214, 9.26, side*.671, side*.779, z-.081, z+.081, 0, .04)
+        box("C Optic latch", O, 9.193, 9.23, side*.693, side*.757, z-.06, z+.06, .009, .025)
+        cyl("C Optic button seat", SLATE, "Y", 9.95, z, side*.728, side*.824, .191, .019, 32)
+        cyl("C Optic button gasket", C, "Y", 9.95, z, side*.809, side*.832, .152, .006, 32)
+        cyl("C Optic release", O, "Y", 9.95, z, side*.822, side*.858, .13, .014, 32)
         for h in (-.055, 0, .055):
-            box("C Release tread", O, 9.88, 10.02, side*1.006, side*1.021, z+h-.01, z+h+.01, .005)
+            box("C Optic tread", O, 9.88, 10.02, side*.854, side*.869, z+h-.01, z+h+.01, .005)
 
-    box("C Clamp", SLATE, 9.72, 11.11, -0.47, 0.47, 1.466, 1.663, 0.044)
-    box("C Saddle", C, 9.47, 10.59, -0.396, 0.396, 1.555, 1.809, 0.054)
-    for x in (9.95, 10.87):
+    box("C Clamp", SLATE, 9.57, 10.75, -0.47, 0.47, 1.416, 1.571, 0.031)
+    panel("C Saddle", C, [(9.44, 1.515), (10.59, 1.515), (10.59, 1.596), (9.44, 1.783)],
+          -.396, .396, .022)
+    for x in (9.74, 10.58):
         for side in (-1, 1):
-            cyl("C Mount bolt", H, "Y", x, 1.565, 0.46 * side, 0.501 * side, 0.068, 0.009)
+            cyl("C Mount bolt", H, "Y", x, 1.494, 0.46 * side, 0.501 * side, 0.055, 0.009)
     cyl("C Optic dot outline", K, "X", 0, z, 10.61, 10.619, .030, 0, 48)
     cyl("C Optic dot", BEAD, "X", 0, z, 10.60, 10.607, .022, 0, 48)
 
@@ -236,9 +234,9 @@ def export(kind, ratio, seat, sight, upgraded):
     model.meshes = [xm.Mesh(s) for s in ("shell", "magazine", "slider")]
     sz = (sight - seat[1]) / 5.48
 
-    def transform(v):
+    def transform(v, sy=0.86):
         x, y, z = v / INCH
-        return (seat[0] + (x - 16) * 0.78, y * 0.86, sight + (z - 1.98) * sz)
+        return (seat[0] + (x - 16) * 0.78, y * sy, sight + (z - 1.98) * sz)
 
     model.bones[names.index("tag_flash")].offset = transform(
         bpy.data.objects["tag_flash"].matrix_world.translation
@@ -271,8 +269,10 @@ def export(kind, ratio, seat, sight, upgraded):
         data = o.data
         matrix = o.matrix_world
         normal_matrix = matrix.to_3x3().inverted().transposed()
+        # The world and view rigs have different vertical scales. Keep both optics round.
+        sy = sz if obj.name.startswith("C Optic ") else 0.86
         for v in data.vertices:
-            x, y, z = transform(matrix @ v.co)
+            x, y, z = transform(matrix @ v.co, sy)
             if idx == 1 and not upgraded:
                 # Keep the top seated and extend the exposed casing into the stock grip.
                 below = max(0, seat[1] - z)
@@ -305,7 +305,7 @@ def export(kind, ratio, seat, sight, upgraded):
             corners = []
             for index, n in zip(tri.vertices, tri.split_normals):
                 a, b, c = normal_matrix @ Vector(n)
-                normal = Vector((a / 0.78, b / 0.86, c / sz)).normalized()
+                normal = Vector((a / 0.78, b / sy, c / sz)).normalized()
                 uv = tile_u + sign * coords[index][u], tile_v + coords[index][v]
                 corners.append(xm.FaceVertex(base + index, tuple(normal), (1.0,) * 4, uv))
             face.indices = corners[::-1]
@@ -338,7 +338,7 @@ for upgraded in (False, True):
             "A Front bead",
         )
         for obj in objects:
-            if obj.name.startswith(removed):
+            if obj.name.startswith(removed) or obj.name in {"C Accessory rail tooth", "C Accessory rail tooth.001"}:
                 obj.hide_render = True
         drum()
         scope()

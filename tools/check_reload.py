@@ -22,28 +22,33 @@ def relative_pose(parent, part):
 
 
 def check_scope(shell, eye):
-    # Intersect the exported triangles with the horizontal plane through the ADS eye.
+    # Sample diameters through the optic itself. The rail beyond it sits below the dot.
     xyz = np.asarray([v.offset for v in shell.verts]) - eye
     triangles = xyz[[[c.vertex for c in face.indices] for face in shell.faces]]
-    next_vertex = np.roll(triangles, -1, axis=1)
-    crosses = (triangles[:, :, 2] < 0) != (next_vertex[:, :, 2] < 0)
-    start = triangles[crosses]
-    delta = next_vertex[crosses] - start
-    hits = start - delta * (start[:, 2] / delta[:, 2])[:, None]
-    x, y = hits[hits[:, 0] > 0, :2].T
-    angles = np.degrees(np.arctan2(y, x))
-    # Reserve the central degree for the dot and its outline.
-    rim = []
-    for side in (-1, 1):
-        edges = side * angles[side * angles > 1]
-        if not edges.size or edges.min() < 11:
-            raise ValueError('Revolter scope must clear 11 degrees on each side of the ADS eye')
-        rim.append(edges.min())
-    # Keep a visible black edge outside the 0.29 degree green radius.
-    outline = np.abs(angles[np.abs(angles) <= 1])
-    if not outline.size or not .37 <= outline.max() <= .42:
-        raise ValueError('Revolter reticle needs a narrow, visible outline')
-    print(f'Revolter scope spans {sum(rim):.1f} degrees horizontally in view-model space')
+    x = triangles[:, :, 0]
+    optic = triangles[((x >= 2.6) & (x <= 3.9)).all(axis=1)]
+    projected = optic[:, :, 1:] / optic[:, :, :1]
+    end = np.roll(projected, -1, axis=1)
+    radii = []
+    for angle in np.arange(0, 180, 3) * np.pi / 180:
+        direction = np.array([np.cos(angle), np.sin(angle)])
+        distance = projected @ [-direction[1], direction[0]]
+        other = np.roll(distance, -1, axis=1)
+        crosses = (distance < 0) != (other < 0)
+        fraction = distance[crosses] / (distance[crosses] - other[crosses])
+        hits = projected[crosses] + (end[crosses] - projected[crosses]) * fraction[:, None]
+        angles = np.degrees(np.arctan(hits @ direction))
+        for side in (-1, 1):
+            edges = side * angles[side * angles > 1]
+            if not edges.size or edges.min() < 10.25:
+                raise ValueError('Revolter scope must clear 20.5 degrees across every diameter')
+            radii.append(edges.min())
+        outline = np.abs(angles[np.abs(angles) <= 1])
+        if not outline.size or not .37 <= outline.max() <= .42:
+            raise ValueError('Revolter reticle needs a narrow, visible outline')
+    if np.ptp(radii) > .03:
+        raise ValueError('Revolter scope must have a circular opening centered on the ADS eye')
+    print(f'Revolter circular opening spans {2 * min(radii):.1f} degrees in view-model space')
 
 
 def check(model, animation, duration, transfer, empty):

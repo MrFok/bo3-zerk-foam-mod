@@ -7,7 +7,7 @@ Start with **Zerk Relay-24**, a 24-dart automatic rifle. Pack-a-Punch turns it i
 | ![Zerk Relay-24 left](rifle/relay24/relay24-left.png) | ![Zerk Relay-24 right](rifle/relay24/relay24.png) |
 | ![Revolter 99 left](rifle/relay24/revolter99-left.png) | ![Revolter 99 right](rifle/relay24/revolter99.png) |
 
-These are offline renders of the exported models. Relay rocks its magazine into place and reaches over the receiver to charge on empty. Revolter uses a wide molded optic with an outlined green dot and the HAMR drum exchange and palm strike. With the local BO2 packs, each rifle plays its original first-person reload sounds. Only empty reloads include the charging pull.
+These are offline renders of the exported models. With the local BO2 packs, Relay rocks its magazine into place and reaches over the receiver to charge on empty. Revolter uses a circular molded optic with an outlined green dot, the HAMR drum exchange and palm strike. Both rifles keep the balanced Dock sounds and skip the charging pull on tactical reloads.
 
 ## Balance review
 
@@ -45,7 +45,7 @@ For BO2 reloads, install NumPy and place either or both original archives at the
 | Zerk Relay-24 | `.build/bo2galil/Skye_BO2_Galil.zip` | 1.32 / 1.35 s |
 | Revolter 99 | `.build/hamr/Skye_BO2_HAMR.zip` | 1.30 / 1.30 s |
 
-The build verifies each archive and imports the two first-person reloads, their sound events and the corresponding WAV files. The archives, converted animations and imported audio stay out of Git. A missing pack selects the installed AP9 motions and Dock sounds for that weapon. An unrecognized archive stops the build. Run `python -I -B tools/check_reload.py` to check both weapons against the local motions.
+The build verifies each archive and reads only the two standard first-person reloads. The archives and converted animations stay out of Git. A missing pack selects the installed AP9 motions for that weapon and prints the selection. An unrecognized archive stops the build. Run `python -I -B tools/check_reload.py` to check both weapons against the local motions.
 
 From the extracted directory run these commands in order.
 
@@ -82,9 +82,7 @@ Optional `--profile light`, `elite` or `mega` selects one bank. Inspect the prin
 
 I listened to Riot's [BlastX Phantom level 2](https://valorant.dyn.riotcdn.net/x/videos/release-13.11/559dc2ec-425f-4b0f-fa23-c98619724994_default_universal.mp4) and [level 3](https://valorant.dyn.riotcdn.net/x/videos/release-13.11/f492e257-48bc-ef29-5765-7382871d3375_default_universal.mp4) previews, [Garuda1982's toy shot](https://freesound.org/people/Garuda1982/sounds/535754/), [chemicalcrux's Stryfe motor](https://freesound.org/people/chemicalcrux/sounds/531037/) and [ImAFoley's Tri-Strike](https://freesound.org/people/ImAFoley/sounds/516753/). The [RapidStrike CS-18](https://instructions.hasbro.com/en-us/instruction/nerf-n-strike-elite-rapidstrikecs-18-blaster) informed the automatic rifle and visible magazine.
 
-The shot, hit and flyby sounds use synthesized layers and processed sections of the original Sound take in `sources/zip-6.wav`. The motor plays on equip. Reference recordings and outdoor preview ambience stay out of the game bank.
-
-Each installed BO2 pack supplies frame-timed 2D sounds at the UIN_MOD template volume of 86 on BUS_FX. The build clears that weapon's two player reload aliases to prevent doubling. The Galil adds five unique clips and the HAMR adds six. With both packs the bank has 39 unique WAV sources. Third-person swaps and AP9 fallback reloads use `sources/relay-dock-balanced.wav`.
+The shot, hit and flyby sounds use synthesized layers and processed sections of the original Sound take in `sources/zip-6.wav`. The reload generator uses `sources/relay-dock-balanced.wav` for both magazine swaps. The player reload aliases use volume 80. Third-person swaps stay at 67. Donor sound events are excluded. The motor plays on equip. Reference recordings and outdoor preview ambience stay out of the game bank.
 
 The data layout follows the [stock template](https://github.com/shidouri/T7-GDT-Backup/blob/b3fd244390ec12b0de69e6c83af2abe7627e01a9/stock_no_dlc/source_data/smg_standard.gdt), [tracer editor fields](https://github.com/McReaper/t7_workspace/blob/e5f9385928648e0742c51cff8a94999317a42e9b/deffiles/tracer.awi), [Zombies weapon handling](https://github.com/zeroy99/bo3_modtools/blob/master/scripts/zm/_zm_weapons.gsc) and [Black Ops Trilogy weapon pack](https://github.com/marinesciencedude/Black-Ops-Trilogy-Weapon-Packs). The shipped models are original. [PyCoD](https://github.com/SE2Dev/PyCoD) is included under its [MIT license](.build/PyCoD/LICENSE).
 

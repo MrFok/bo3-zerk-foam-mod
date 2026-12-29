@@ -208,7 +208,7 @@ def aliases():
         cue('empty_plr','empty',73,True)
         for action in ('reload','reload_empty'):
             cue(action,action,67)
-            cue(action+'_plr',action,76,True)
+            cue(action+'_plr',action,80,True)
         cue('spin','spin',73,True)
 
 

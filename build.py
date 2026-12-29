@@ -1,6 +1,5 @@
 """Stage an isolated mod from the player's installed tools. No stock files are replaced."""
 import argparse
-import csv
 import hashlib
 import io
 import json
@@ -11,15 +10,12 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT = Path(os.getenv('ProgramFiles(x86)', 'C:/Program Files (x86)')) / 'Steam/steamapps/common/Call of Duty Black Ops III'
 MOD = Path('mods/fd_relay')
 MANIFEST = MOD / 'fd-sources.json'
 GDT = Path('source_data/fd_relay.gdt')
-ALIASES = Path('share/raw/sound/aliases/fd_relay.csv')
-FOLEY = Path('sound_assets/fd/bo2')
 MODELS = ROOT/'rifle/relay24'
 HAMR = ROOT/'.build/hamr/Skye_BO2_HAMR.zip'
 GALIL = ROOT/'.build/bo2galil/Skye_BO2_Galil.zip'
@@ -115,55 +111,6 @@ def drum_reloads(tools):
     return data
 
 
-def add_reload_audio(data, rig, archive):
-    """Restore only the verified pack's first-person reload events."""
-    from tools.foam import fields
-
-    donor = rig.donor.lower()
-    root = f'Skye_BO2_{rig.donor}'
-    prefix = f'wpn_t6_{donor}_'
-    gdt = data[GDT].decode().replace('\r\n', '\n')
-    rows = io.StringIO(newline='')
-    writer = csv.DictWriter(rows, fieldnames=next(csv.reader(data[ALIASES].decode().splitlines())))
-    with ZipFile(archive) as source:
-        definitions = source.read(f'{root}/source_data/skye_t6_{donor}.gdt').decode('utf-8-sig')
-        for action in rig.frames:
-            name = f'am_t6_{donor}_{action}'
-            block = re.search(rf'"{name}"\s*\(\s*"xanim.gdf"\s*\)\s*\{{([^{{}}]*)\}}', definitions)
-            notes = dict(re.findall(r'"customnote(\d+\w+)"\s+"([^"]+)"', block[1])) if block else {}
-            events = {}
-            for i in range(16):
-                if notes.get(f'{i}action') != '2D Sound':
-                    break
-                cue = notes[f'{i}actionparam1']
-                frame = int(notes[f'{i}frame'])
-                if not cue.startswith(prefix) or not 0 <= frame < rig.frames[action]:
-                    raise ValueError(f'Invalid {name} sound {cue} at frame {frame}')
-                alias = 'fd_' + cue.removeprefix('wpn_t6_')
-                path = FOLEY / (alias + '.wav')
-                if path not in data:
-                    data[path] = source.read(f'{root}/sound_assets/skye_ports/t6_{donor}/foley/{cue}.wav')
-                    writer.writerow(dict(Name=alias, FileSpec=str(path.relative_to('sound_assets')).replace('/', '\\'),
-                                         Template='UIN_MOD', Bus='BUS_FX', Storage='loaded', PanType='2d',
-                                         VolMin=86, VolMax=86, Looping='nonlooping', NeverPlayTwice='no'))
-                events[f'customnote{i}action'] = '2D Sound'
-                events[f'customnote{i}actionparam1'] = alias
-                events[f'customnote{i}frame'] = frame
-            header = f'"{rig.weapon}_{action}" ( "xanim.gdf" )\n\t{{\n'
-            if not events or gdt.count(header) != 1:
-                raise ValueError(f'Missing or ambiguous reload definition for {name}')
-            gdt = gdt.replace(header, header + fields(events))
-
-    # Only the local player hears the animation notes. Retain distant 3D swaps.
-    start = gdt.index(f'"{rig.weapon}" ( "bulletweapon.gdf" )')
-    end = gdt.index('}', start)
-    weapon, cleared = re.subn(r'("reload(?:Empty)?SoundPlayer" )"fd_reload(?:_empty)?_plr"', r'\1""', gdt[start:end])
-    if cleared != 2:
-        raise ValueError(f'Expected two player reload sounds for {rig.weapon}')
-    data[GDT] = (gdt[:start] + weapon + gdt[end:]).encode()
-    data[ALIASES] += rows.getvalue().encode()
-
-
 def plan(tools, model_dir=MODELS, hamr=HAMR, galil=GALIL):
     from PIL import Image
     base = tools/'source_data/smg_standard.gdt'
@@ -179,12 +126,9 @@ def plan(tools, model_dir=MODELS, hamr=HAMR, galil=GALIL):
         data[Path('model_export/fd')/file] = (MODELS/file).read_bytes()
     sys.path[:0] = [str(ROOT), str(ROOT/'.build')]
     relay_transfer = None
-    packs = []
     if model_dir == MODELS and galil is not None and galil.exists():
         from tools.galil import GalilRig
-        rig = GalilRig()
-        data.update(rig.assets(tools, galil, MODELS))
-        packs.append((rig, galil))
+        data.update(GalilRig().assets(tools, galil, MODELS))
         relay_transfer = GalilRig.transfer
         for action in ('reload', 'reload_empty'):
             source = rf't7_viewmodels\\ap9\\vm_ap9_{action}.XANIM_BIN'.encode()
@@ -196,9 +140,7 @@ def plan(tools, model_dir=MODELS, hamr=HAMR, galil=GALIL):
         print('Zerk Relay-24: AP9 reloads (no local Galil archive selected)')
     if hamr is not None and hamr.exists():
         from tools.hamr import HamrRig
-        rig = HamrRig()
-        data.update(rig.assets(tools, hamr, MODELS))
-        packs.append((rig, hamr))
+        data.update(HamrRig().assets(tools, hamr, MODELS))
         print('Revolter 99: BO2 HAMR tactical and empty reloads (Skye)')
     else:
         print('Revolter 99: legacy AP9 reloads (no local HAMR archive selected)')
@@ -211,8 +153,6 @@ def plan(tools, model_dir=MODELS, hamr=HAMR, galil=GALIL):
             data[asset.with_suffix('.tif')] = out.getvalue()
     data[GDT] = data[GDT].replace(b'.tga"', b'.tif"')
     data[GDT] = combine_gdt(base.read_text(encoding='utf-8-sig'), data[GDT].decode(), relay_transfer=relay_transfer).encode()
-    for rig, archive in packs:
-        add_reload_audio(data, rig, archive)
     data[MOD/SCRIPT] = add_starting_rifle(script.read_text(encoding='utf-8-sig')).encode()
     return data
 
@@ -262,9 +202,6 @@ def preview_model(content):
 def preview_plan(data,finish='stock'):
     preview = {}
     for path,content in data.items():
-        if path.parent == FOLEY:
-            preview[path] = content
-            continue
         if path == GDT:
             start = content.index(b'"fd_relay18_c" ( "image.gdf" )')
             content = b'{\n' + content[start:]
@@ -347,9 +284,7 @@ def verify_zone(mod,finish='stock'):
     bank = mod/'zone/snd/all/zm_mod.all.sabl'
     with bank.open('rb') as stream:
         header = stream.read(24)
-    aliases = mod.parents[1] / ALIASES.with_name(mod.name + '.csv')
-    with aliases.open(newline='') as handle:
-        count = len({r['FileSpec'] for r in csv.DictReader(handle) if r['FileSpec']})
+    count = len(list((ROOT/'bo3/sound_assets/fd').glob('*.wav')))
     if header[:4] != b'2UX#' or int.from_bytes(header[20:24],'little') != count:
         raise RuntimeError(f'Expected {count} sound entries in {bank}')
     if not (mod/'zone/zm_mod.xpak').stat().st_size:
