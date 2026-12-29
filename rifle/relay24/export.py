@@ -12,7 +12,7 @@ OUT = Path(__file__).resolve().parent
 BASE = OUT.parents[1]
 sys.path[:0] = [str(BASE), str(BASE / ".build")]
 from PyCoD import xmodel as xm
-from studio.mesh import box, cyl, lathe, panel, tube
+from studio.mesh import box, cyl, lathe, panel, sweep
 from studio.specs import INCH, C, H, K, O, R
 
 BLUE = "mat_cobalt_abs"
@@ -134,44 +134,66 @@ def scope():
     # The AP9 upper optic track raises the view-model sight line by 0.4 game units.
     z = 1.98 + 0.4 * 5.48 / (6.30243 - 1.60243)
 
-    # Flare the bore along the rays from the ADS eye to the front rim.
-    rear, front = 8.98, 10.73
+    # Follow the upper ADS eye rays with a rounded, wider-than-tall window.
+    rear, front = 9.20, 10.74
+    angles = [2 * pi * i / 96 for i in range(96)]
 
-    def bore(x):
-        return 0.503 + (x - rear) * (0.708 - 0.503) / (front - rear)
+    def section(x, margin):
+        distance = 3.02767 + 4.952 + (x - 16) * 0.78
+        width = distance * 0.205 / 0.86 + margin
+        height = distance * 0.155 / 0.858 + margin
+        points = []
+        for angle in angles:
+            y, h = cos(angle), sin(angle)
+            r = (abs(y) ** 2.8 + abs(h) ** 2.8) ** (-1 / 2.8)
+            points.append((x, y * r * width, z + h * r * height))
+        return points
 
-    def ring(name, material, a, b, outer):
-        edge = min(0.018, (b - a) / 4)
-        profile = [(a, outer - edge), (a + edge, outer), (b - edge, outer),
-                   (b, outer - edge), (b, bore(b) + 0.026), (a, bore(a) + 0.026)]
-        lathe("C Optic " + name, material, "X", 0, z, profile, 0, 96 if a == rear else 64, True)
+    def mold(name, material, profile):
+        sweep("C Optic " + name, material, [section(x, m) for x, m in profile], loop=True)
 
-    # Stand the liner proud of both end faces so the rings cannot fight for depth.
-    a, b = rear - 0.008, front + 0.008
-    lathe("C Optic liner", K, "X", 0, z,
-          [(a, bore(a) + 0.032), (b, bore(b) + 0.032),
-           (b, bore(b)), (a, bore(a))], 0, 96, True)
-    ring("eyecup", R, rear, 9.24, 0.618)
-    ring("index", O, 9.23, 9.31, 0.602)
-    ring("sleeve", BLUE, 9.30, 9.55, 0.626)
-    ring("trim", WHITE, 9.54, 9.62, 0.644)
-    ring("turret", SLATE, 9.61, 10.18, 0.711)
-    ring("collar", C, 10.17, 10.26, 0.733)
-    ring("bell", BLUE, 10.25, 10.51, 0.753)
-    ring("trim", WHITE, 10.50, 10.57, 0.761)
-    ring("rim", O, 10.56, front, 0.776)
+    # The rear face rolls from a thin rubber seal into the recessed orange lip.
+    mold("liner", K, [(rear, 0.046), (rear + .042, .018), (front, 0),
+                      (front, .036), (rear + .05, .064), (rear, .064)])
+    mold("seal", R, [(rear - .012, .055), (rear + .022, .032), (rear + .08, .04),
+                     (rear + .08, .087), (rear + .004, .086), (rear - .012, .072)])
+    mold("inlay", O, [(rear - .004, .074), (rear + .01, .066), (rear + .128, .07),
+                      (rear + .128, .104), (rear + .022, .106), (rear - .004, .091)])
+    mold("hood", BLUE, [(rear + .009, .096), (rear + .05, .087), (rear + .21, .049),
+                        (front - .13, .024), (front - .13, .123), (9.42, .135),
+                        (9.29, .148), (9.24, .141), (rear + .009, .12)])
+    mold("split", C, [(9.38, .13), (9.38, .146), (9.43, .146), (9.43, .12)])
+    mold("cap", WHITE, [(9.41, .121), (9.41, .141), (9.46, .152), (9.68, .155),
+                        (10.34, .14), (10.39, .126), (10.39, .106)])
+    mold("front bumper", O, [(10.56, .029), (front + .01, .022), (front + .01, .082),
+                             (front - .015, .111), (10.63, .129), (10.56, .119)])
 
-    box("C Clamp", SLATE, 10.001, 11.11, -0.47, 0.47, 1.466, 1.663, 0.044)
-    box("C Saddle", C, 9.47, 10.21, -0.346, 0.346, 1.555, 1.776, 0.054)
-    for x in (10.19, 10.91):
+    for side in (-1, 1):
+        # Rounded cheeks protect the inset screws on the two shell halves.
+        cheek = [(.678, .313), (.866, .254), (.946, .12), (.946, -.12),
+                 (.866, -.254), (.678, -.313), (.727, 0)]
+        panel("C Cheek", BLUE, [(side*y, z+h) for y,h in cheek], 9.23, 9.53, .027, .078, "X")
+        for h in (-.152, .152):
+            y = .822 * side
+            cyl("C Optic screw socket", C, "X", y, z+h, 9.222, 9.254, .046, 0, 32)
+            cyl("C Optic screw", H, "X", y, z+h, 9.218, 9.228, .028, 0, 24)
+            box("C Optic screw slot", K, 9.214, 9.22, y-.017, y+.017, z+h-.005, z+h+.005, 0)
+            box("C Optic cross", K, 9.213, 9.22, y-.005, y+.005, z+h-.017, z+h+.017, 0)
+        box("C Optic latch bed", C, 9.214, 9.26, side*.81, side*.918, z-.081, z+.081, 0, .04)
+        box("C Optic latch", O, 9.193, 9.23, side*.832, side*.896, z-.06, z+.06, .009, .025)
+        cyl("C Button seat", SLATE, "Y", 9.95, z, side*.88, side*.976, .191, .019)
+        cyl("C Button gasket", C, "Y", 9.95, z, side*.961, side*.984, .152, .006)
+        cyl("C Release", O, "Y", 9.95, z, side*.974, side*1.01, .13, .014)
+        for h in (-.055, 0, .055):
+            box("C Release tread", O, 9.88, 10.02, side*1.006, side*1.021, z+h-.01, z+h+.01, .005)
+
+    box("C Clamp", SLATE, 9.72, 11.11, -0.47, 0.47, 1.466, 1.663, 0.044)
+    box("C Saddle", C, 9.47, 10.59, -0.396, 0.396, 1.555, 1.809, 0.054)
+    for x in (9.95, 10.87):
         for side in (-1, 1):
             cyl("C Mount bolt", H, "Y", x, 1.565, 0.46 * side, 0.501 * side, 0.068, 0.009)
-    cyl("C Elevation dial", C, "Z", 9.90, 0, z + 0.65, z + 0.84, 0.24, 0.026)
-    cyl("C Elevation insert", O, "Z", 9.90, 0, z + 0.83, z + 0.879, 0.18, 0.012)
-    cyl("C Windage dial", C, "Y", 9.90, z, 0.65, 0.827, 0.224, 0.023)
-    cyl("C Windage insert", BLUE, "Y", 9.90, z, 0.82, 0.87, 0.16, 0.013)
-    cyl("C Optic dot outline", K, "X", 0, z, 10.61, 10.619, 0.0265, 0, 32)
-    cyl("C Optic dot", BEAD, "X", 0, z, 10.60, 10.607, 0.022, 0, 32)
+    cyl("C Optic dot outline", K, "X", 0, z, 10.61, 10.619, .030, 0, 48)
+    cyl("C Optic dot", BEAD, "X", 0, z, 10.60, 10.607, .022, 0, 48)
 
 
 box("C Control guide", C, 11.225, 16.595, 1.114, 1.285, -0.545, -0.393, 0.039)

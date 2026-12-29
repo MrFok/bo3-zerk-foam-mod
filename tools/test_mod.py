@@ -8,6 +8,7 @@ import wave
 from collections import Counter
 from pathlib import Path
 from unittest.mock import patch
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT/'.build')]
@@ -185,7 +186,13 @@ class TestMod(unittest.TestCase):
             foam.write(root/'share/raw'/build.SCRIPT, SCRIPT)
             foam.write(root/'source_data/smg_standard.gdt', BASE)
             archive = root/'Skye_BO2_Galil.zip'
-            archive.touch()
+            with ZipFile(archive, 'w') as pack:
+                pack.writestr('Skye_BO2_Galil/source_data/skye_t6_galil.gdt', ''.join(
+                    foam.definition('am_t6_galil_'+action, 'xanim', dict(
+                        customnote0action='2D Sound', customnote0actionparam1='wpn_t6_galil_mag_in',
+                        customnote0frame=65)) for action in ('reload', 'reload_empty')))
+                pack.writestr('Skye_BO2_Galil/sound_assets/skye_ports/t6_galil/foley/wpn_t6_galil_mag_in.wav',
+                              b'galil-sample')
             motions = {Path(f'xanim_export/fd/fd_relay18_{a}.XANIM_BIN'): b'\x00fd_relay18'+a.encode()
                        for a in ('reload','reload_empty')}
             with patch('tools.galil.GalilRig.assets', return_value=motions), \
@@ -196,6 +203,11 @@ class TestMod(unittest.TestCase):
                                      (build.preview_plan(data), Path('source_data/fd_relay04.gdt'), 'fd04')):
                 definitions = files[gdt]
                 self.assertNotIn(b'vm_ap9_reload', definitions)
+                self.assertEqual(definitions.count(b'"customnote0frame" "65"'), 2)
+                self.assertEqual(definitions.count(b'"reloadSoundPlayer" "fd_reload_plr"'), 1)
+                self.assertEqual(files[build.FOLEY/'fd_galil_mag_in.wav'], b'galil-sample')
+                aliases = build.ALIASES.with_name(gdt.stem+'.csv')
+                self.assertEqual(files[aliases].count(b'fd_galil_mag_in,'), 1)
                 for key, seconds in (('reloadAddTime', '1.32'), ('reloadEmptyAddTime', '1.35')):
                     self.assertEqual(definitions.count(f'"{key}" "{seconds}"'.encode()), 1)
                     self.assertEqual(definitions.count(f'"{key}" "1.3"'.encode()), 1)
@@ -203,6 +215,42 @@ class TestMod(unittest.TestCase):
                     target = source.name.replace('fd_relay18', name)
                     self.assertIn(rf'"filename" "fd\\{target}"'.encode(), definitions)
                     self.assertEqual(files[source.with_name(target)], payload)
+
+    @unittest.skipUnless(build.GALIL.is_file() and build.HAMR.is_file(), 'Local BO2 packs required')
+    def test_bo2_sound_notes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            foam.write(root/'share/raw'/build.SCRIPT, SCRIPT)
+            foam.write(root/'source_data/smg_standard.gdt', BASE)
+            with patch('tools.galil.GalilRig.assets', return_value={}), \
+                    patch('tools.hamr.HamrRig.assets', return_value={}):
+                data = build.plan(root)
+            for files, mod in [(data, 'fd_relay'), (build.preview_plan(data), 'fd_relay04')]:
+                gdt = files[build.GDT.with_name(mod+'.gdt')].decode()
+                rows = csv.DictReader(files[build.ALIASES.with_name(mod+'.csv')].decode().splitlines())
+                aliases = {r['Name']: r for r in rows if r['FileSpec'].startswith('fd\\bo2\\')}
+                self.assertEqual(len(aliases), 11)
+                self.assertEqual(gdt.count('"2D Sound"'), 18)
+                for action in ('reload', 'reloadEmpty'):
+                    self.assertEqual(gdt.count(f'"{action}SoundPlayer" ""'), 2)
+                self.assertEqual(gdt.count('"fireSoundPlayer" "fd_elite_shot_plr"'), 2)
+                for donor, start, end, bolt in [('galil', 22, 65, 86), ('hamr', 51, 72, 100)]:
+                    for empty in (False, True):
+                        name = 'fd_relay18' if mod == 'fd_relay' else 'fd04'
+                        if donor == 'hamr':
+                            name = ('fd_relay18' if mod == 'fd_relay' else 'fd_relay04') + '_upgraded'
+                        name += '_reload_empty' if empty else '_reload'
+                        block = gdt.split(f'"{name}" ( "xanim.gdf" )')[1].split('}')[0]
+                        cues = dict(re.findall(r'"(fd_\w+)"\s+"customnote\d+frame" "(\d+)"', block))
+                        self.assertEqual(cues[f'fd_{donor}_mag_out'], str(start))
+                        self.assertEqual(cues[f'fd_{donor}_mag_in'], str(end))
+                        self.assertEqual(cues.get(f'fd_{donor}_bolt_back'), str(bolt) if empty else None)
+                        self.assertEqual(f'fd_{donor}_bolt_forward' in cues, empty)
+                        for cue in cues:
+                            row = aliases[cue]
+                            self.assertEqual((row['VolMin'], row['VolMax'], row['PanType']), ('86','86','2d'))
+                            self.assertEqual(row['NeverPlayTwice'], 'no')
+                            self.assertIn(Path('sound_assets')/row['FileSpec'].replace('\\','/'), files)
 
     def test_staging(self):
         with tempfile.TemporaryDirectory() as temp:

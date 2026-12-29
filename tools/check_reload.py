@@ -36,11 +36,13 @@ def check_scope(shell, eye):
     rim = []
     for side in (-1, 1):
         edges = side * angles[side * angles > 1]
-        if not edges.size or edges.min() < 8:
-            raise ValueError('Revolter scope must clear 8 degrees on each side of the ADS eye')
+        if not edges.size or edges.min() < 11:
+            raise ValueError('Revolter scope must clear 11 degrees on each side of the ADS eye')
         rim.append(edges.min())
-    if np.any((np.abs(angles) <= 1) & (np.abs(angles) > 0.35)):
-        raise ValueError('Revolter reticle obscures the target')
+    # Keep a visible black edge outside the 0.29 degree green radius.
+    outline = np.abs(angles[np.abs(angles) <= 1])
+    if not outline.size or not .37 <= outline.max() <= .42:
+        raise ValueError('Revolter reticle needs a narrow, visible outline')
     print(f'Revolter scope spans {sum(rim):.1f} degrees horizontally in view-model space')
 
 
