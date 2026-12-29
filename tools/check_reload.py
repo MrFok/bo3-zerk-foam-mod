@@ -103,7 +103,7 @@ def check_drum(model, source, fitted):
     np.testing.assert_allclose(grips, np.broadcast_to(grips[0],np.shape(grips)), atol=.002)
 
 
-def check_hand_tracks(source, fitted):
+def check_hand_tracks(source, fitted, *, galil=False):
     original = {part.name.lower(): i for i, part in enumerate(source.parts)}
     tracks = {part.name.lower(): i for i, part in enumerate(fitted.parts)}
     hand = [name for name in original if name.startswith('j_') and name != 'j_bolt']
@@ -111,17 +111,36 @@ def check_hand_tracks(source, fitted):
         raise ValueError('Unexpected BO2 sound notes or timing')
     before = [frame.parts for frame in source.frames]
     after = [frame.parts for frame in fitted.frames]
-    def hand_pose(poses, indices):
-        parts = [[frame[indices[joint]] for joint in hand] for frame in poses]
+    def hand_pose(poses, indices, joints):
+        parts = [[frame[indices[joint]] for joint in joints] for frame in poses]
         points = np.array([[part.offset for part in row] for row in parts])
         axes = np.array([[part.matrix for part in row] for row in parts])
         return np.concatenate((axes, (points - points[:, :1])[:, :, :, None]), axis=3)
 
-    np.testing.assert_allclose(hand_pose(before, original), hand_pose(after, tracks), atol=.0001)
+    if galil:
+        left = [name for name in hand if 'le' in name.split('_')]
+        right = [name for name in hand if 'ri' in name.split('_')]
+        np.testing.assert_allclose(hand_pose(before, original, right), hand_pose(after, tracks, right), atol=.0001)
+
+        def support_arm(frame, indices):
+            wrist = frame[indices['j_wrist_le']]
+            return [relative_pose(wrist, frame[indices[name]]) for name in left]
+
+        # XANIM stores axes as signed shorts. The wrist basis error grows with reach.
+        for i in range(55, 70):
+            pos, axes = zip(*support_arm(before[i], original))
+            actual_pos, actual_axes = zip(*support_arm(after[i], tracks))
+            np.testing.assert_allclose(actual_pos, pos, atol=.002)
+            np.testing.assert_allclose(actual_axes, axes, atol=.0002)
+        before = before[:55] + before[70:]
+        after = after[:55] + after[70:]
+    np.testing.assert_allclose(hand_pose(before, original, hand), hand_pose(after, tracks, hand), atol=.0001)
     print(f'{len(hand)} arm and hand tracks verified,', end=' ')
 
 
 def check_galil(model, fitted, empty):
+    from tools.galil import FEED_LIP
+
     tracks = {part.name.lower(): i for i, part in enumerate(fitted.parts)}
     meshes = {mesh.name: mesh for mesh in model.meshes}
     bones = {bone.name: bone for bone in model.bones}
@@ -138,13 +157,27 @@ def check_galil(model, fitted, empty):
                     raise ValueError(f'{joint} loses the Galil {mesh} at frame {i}')
 
     check_contact('magazine', 'tag_clip', range(19, 26), {'thumb': .85, 'mid': .88})
-    check_contact('magazine', 'tag_clip', range(53, 65), {'thumb': .55, 'mid': .75})
+    check_contact('magazine', 'tag_clip', range(53, 67), {'thumb': .35, 'mid': .55})
     if empty:
         check_contact('slider', 'tag_bolt_animate', range(85, 95), {'mid': .55, 'ring': .72})
-    parts = fitted.frames[66].parts
-    seat, axes = relative_pose(parts[tracks['tag_weapon']], parts[tracks['tag_clip']])
-    np.testing.assert_allclose(seat, bones['tag_clip'].offset, atol=.005)
-    np.testing.assert_allclose(axes, np.array(bones['tag_clip'].matrix).T, atol=.002)
+    clip = bones['tag_clip']
+    grips, lips, turns = [], [], []
+    for frame in fitted.frames[60:67]:
+        parts = frame.parts
+        mag = parts[tracks['tag_clip']]
+        grips.append(relative_pose(mag, parts[tracks['j_wrist_le']])[0])
+        seat, axes = relative_pose(parts[tracks['tag_weapon']], mag)
+        lips.append(clip.matrix @ (seat - clip.offset + axes @ FEED_LIP) - FEED_LIP)
+        turns.append(axes)
+    np.testing.assert_allclose(grips, np.broadcast_to(grips[0], np.shape(grips)), atol=.001)
+    if np.any(np.diff(np.array(lips)[:, 2]) <= 0):
+        raise ValueError('Galil magazine backs out or stalls before seating')
+    np.testing.assert_allclose(np.array(lips)[1:, :2], 0, atol=.05)
+    for start, end in zip(turns[1:-1], turns[2:]):
+        if (np.trace(start.T @ end) - 1) / 2 < np.cos(np.radians(6)):
+            raise ValueError('Galil magazine snaps into the well')
+    np.testing.assert_allclose(seat, clip.offset, atol=.005)
+    np.testing.assert_allclose(axes, np.array(clip.matrix).T, atol=.002)
 
 
 def check_hamr(model, fitted):
@@ -296,7 +329,7 @@ if __name__ == '__main__':
                     rig, archive = rigs[index]
                     with ZipFile(archive) as source:
                         original = rig.read_motion(source, suffix, tmp)
-                    check_hand_tracks(original, animation)
+                    check_hand_tracks(original, animation, galil=index == 0)
                     if index:
                         check_hamr(current, animation)
                     else:

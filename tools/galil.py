@@ -5,6 +5,7 @@ from PyCoD import xanim
 from tools.bo2 import ReloadRig, ramp
 
 SOCKET = np.array([4.212, .015, .279])
+FEED_LIP = np.array([.55, 0., 3.5])  # Center of the opening in tag_clip space.
 
 
 class GalilRig(ReloadRig):
@@ -41,6 +42,50 @@ class GalilRig(ReloadRig):
         carry = ramp(18, 23, i) - ramp(61, 66, i)
         local = seat - SOCKET + carry*np.array([.48, 0., .25])
         pose['tag_clip'] = xanim.FramePart(pivot + turn @ local, clip.matrix @ turn.T)
+
+    @staticmethod
+    def insertion(i, weapon, clip, mag):
+        # Guide the feed lip clear of the rim before pushing along the well.
+        body = np.array(weapon.matrix).T
+        socket = body @ np.array(clip.matrix).T
+        seat = weapon.offset + body @ clip.offset
+        old = np.array(mag.matrix).T
+        lip = mag.offset + old @ FEED_LIP
+        depth = 2.25 * (ramp(54, 60, i) - ramp(60, 66, i))
+        lip += (seat + socket @ FEED_LIP - lip) * ramp(56, 64, i)
+        lip -= socket[:, 2] * depth
+        # Project the blended axes back onto a rigid rotation.
+        u, _, vt = np.linalg.svd(old + (socket - old) * ramp(55, 67, i))
+        axes = u @ vt
+        return lip - axes @ FEED_LIP, axes
+
+    def retarget(self, motion, idle, model, *, empty: bool) -> xanim.Anim:
+        anim = super().retarget(motion, idle, model, empty=empty)
+        clip = next(b for b in model.bones if b.name == 'tag_clip')
+        names = [part.name.lower() for part in anim.parts]
+        grasp = dict(zip(names, anim.frames[60].parts))
+        held = grasp['tag_clip']
+        grip = held.matrix @ (grasp['j_wrist_le'].offset - held.offset)
+        correction = np.zeros(3)
+        for i in range(55, 70):
+            pose = dict(zip(names, anim.frames[i].parts))
+            weapon, mag = pose['tag_weapon'], pose['tag_clip']
+            old = np.array(mag.matrix).T
+            position, axes = mag.offset, old
+            if i < 66:
+                position, axes = self.insertion(i, weapon, clip, mag)
+
+            # Move the whole support arm with the magazine, then ease out on release.
+            if 60 <= i <= 66:
+                correction = grip - old.T @ (pose['j_wrist_le'].offset - mag.offset)
+            turn = axes @ old.T
+            anchor = position + axes @ correction * (1 - ramp(66, 70, i))
+            for name, part in pose.items():
+                if name == 'tag_weapon_left' or (name.startswith('j_') and 'le' in name.split('_')):
+                    part.offset = anchor + turn @ (part.offset - mag.offset)
+                    part.matrix = part.matrix @ turn.T
+            mag.offset, mag.matrix = position, axes.T
+        return anim
 
     def fit_charge(self, i, pose):
         if not 71 < i < 106:
