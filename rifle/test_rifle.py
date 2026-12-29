@@ -12,6 +12,17 @@ from build import HERE, generate, pitch_matrix, rig, verify, xm
 
 
 class AssetTests(unittest.TestCase):
+    def test_revolter_dot(self):
+        path = HERE / "relay24" / "fd_relay18_upgraded_view.XMODEL_BIN"
+        model = xm.Model.FromFile_Bin(str(path))
+        dot = [m.name for m in model.materials].index("fd_relay18_dot")
+        points = np.array([mesh.verts[c.vertex].offset for mesh in model.meshes
+                           for face in mesh.faces if face.material_id == dot for c in face.indices])
+        self.assertGreater(len(points), 0)
+        np.testing.assert_allclose(np.ptp(points[:, 1:], axis=0), [0.038, 0.038], atol=0.001)
+        np.testing.assert_allclose((points.min(axis=0) + points.max(axis=0)) / 2,
+                                   [0.744, 0, 6.702], atol=0.002)
+
     def test_relay_handguard_normals(self):
         for suffix in ("", "_upgraded"):
             for kind in ("view", "world"):

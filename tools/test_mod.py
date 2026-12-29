@@ -40,12 +40,16 @@ function on_player_connect() {}
 
 
 class TestMod(unittest.TestCase):
-    def test_preview_uses_installed_hand_tracks(self):
+    def test_preview_hand_tracks_and_scope_material(self):
         aliases = Path('share/raw/sound/aliases/fd_relay.csv')
         data = {build.GDT: build.combine_gdt(BASE,(foam.BO3/build.GDT).read_text()).encode(),
                 aliases: (foam.BO3/aliases).read_bytes()}
         result = build.preview_plan(data)
         gdt = result[Path('source_data/fd_relay04.gdt')]
+        dot = gdt.split(b'"fd_relay04_dot" ( "material.gdf" )')[1].split(b'}')[0]
+        self.assertIn(b'"materialType" "emissive_add"', dot)
+        self.assertIn(b'"colorMap" "fd_relay04_c"', dot)
+        self.assertIn(b'"surfaceType" "glass"', dot)
         self.assertFalse(any(path.suffix.lower()=='.xanim_bin' for path in result))
         for key,action in [('reloadAnim','reload'),('reloadEmptyAnim','reload_empty')]:
             self.assertIn(f'"{key}" "fd04_{action}"'.encode(),gdt)

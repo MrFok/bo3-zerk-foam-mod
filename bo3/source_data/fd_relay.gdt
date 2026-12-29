@@ -499,6 +499,16 @@
 		"glossRangeMax" "13"
 		"colorTint" "1 1 1 1"
 	}
+	"fd_relay18_dot" ( "material.gdf" )
+	{
+		"template" "material.template"
+		"materialCategory" "Geometry"
+		"materialType" "emissive_add"
+		"surfaceType" "glass"
+		"colorMap" "fd_relay18_c"
+		"colorTint" "0.45 1 0.42 1"
+		"scaleRGB" "6"
+	}
 	"fd_relay18_reload" ( "xanim.gdf" )
 	{
 		"filename" "t7_viewmodels\\ap9\\vm_ap9_reload.XANIM_BIN"

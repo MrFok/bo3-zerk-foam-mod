@@ -109,8 +109,8 @@ def scope():
     cyl("C Elevation insert", O, "Z", 9.90, 0, z + 0.83, z + 0.879, 0.18, 0.012)
     cyl("C Windage dial", C, "Y", 9.90, z, 0.65, 0.827, 0.224, 0.023)
     cyl("C Windage insert", BLUE, "Y", 9.90, z, 0.82, 0.87, 0.16, 0.013)
-    cyl("C Optic dot outline", K, "X", 0, z, 10.61, 10.619, 0.021, 0, 32)
-    cyl("C Optic dot", BEAD, "X", 0, z, 10.60, 10.607, 0.015, 0, 32)
+    cyl("C Optic dot outline", K, "X", 0, z, 10.61, 10.619, 0.0265, 0, 32)
+    cyl("C Optic dot", BEAD, "X", 0, z, 10.60, 10.607, 0.022, 0, 32)
 
 
 box("C Control guide", C, 11.225, 16.595, 1.114, 1.285, -0.545, -0.393, 0.039)
@@ -145,6 +145,9 @@ for k, img in maps.items():
 def export(kind, ratio, seat, sight, upgraded):
     model = xm.Model.FromFile_Bin(str(BASE / "rifle" / f"fd_relay18_{kind}.XMODEL_BIN"))
     model.materials[0].name = "fd_relay18"
+    illuminated = upgraded and kind == "view"
+    if illuminated:
+        model.materials.append(xm.Material("fd_relay18_dot", "Phong", model.materials[0].images))
     names = [b.name for b in model.bones]
     roles = ["tag_weapon", "tag_clip", "tag_bolt_animate"]
     model.meshes = [xm.Mesh(s) for s in ("shell", "magazine", "slider")]
@@ -177,6 +180,7 @@ def export(kind, ratio, seat, sight, upgraded):
     graph = bpy.context.evaluated_depsgraph_get()
     for obj in objects:
         o = obj.evaluated_get(graph)
+        material = 1 if illuminated and obj.name == "C Optic dot" else 0
         idx = 1 if o.get("bone") == "tag_clip" else 2 if o.name.startswith("C Moving") else 0
         mesh = model.meshes[idx]
         weight = names.index(roles[idx])
@@ -214,7 +218,7 @@ def export(kind, ratio, seat, sight, upgraded):
             axis = max(range(3), key=lambda i: abs(cross[i]))
             u, v = (axis + 1) % 3, (axis + 2) % 3
             sign = 1 if cross[axis] > 0 else -1
-            face = xm.Face(idx, 0)
+            face = xm.Face(idx, material)
             corners = []
             for index, n in zip(tri.vertices, tri.split_normals):
                 a, b, c = normal_matrix @ Vector(n)

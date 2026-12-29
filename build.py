@@ -109,6 +109,9 @@ def preview_model(content):
         if model.materials[0].name == 'fd_relay04':
             return content
         model.materials[0].name = 'fd_relay04'
+        for mat in model.materials[1:]:
+            if mat.name.startswith('fd_relay18_'):
+                mat.name = mat.name.replace('fd_relay18_', 'fd_relay04_', 1)
         model.WriteFile_Bin(str(path), version=6)
         return path.read_bytes()
 
@@ -183,6 +186,7 @@ def verify_zone(mod,finish='stock'):
                 'weapon,fd_relay18_upgraded','xmodel,fd_relay18_upgraded_view','xmodel,fd_relay18_upgraded_world',
                 'xanim,fd_relay18_reload','xanim,fd_relay18_reload_empty',
                 'scriptparsetree,scripts/zm/gametypes/_clientids.gsc','impactsoundstable,fd_elite_impact'}
+    required.add('material,mc/fd_relay18_dot')
     required.update('image,fd_relay18_'+suffix for suffix in 'cgns')
     required.update('tracer,fd_'+kind for kind in ('elite','light','mega'))
     if mod.name == 'fd_relay04':

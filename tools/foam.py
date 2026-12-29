@@ -155,6 +155,9 @@ def assets():
         normalMap=WEAPON+'_n',specColorMap=WEAPON+'_s',
         fixedGloss=0,glossSurfaceType='<custom>',glossRangeMin=0,glossRangeMax=13,
         colorTint='1 1 1 1')))
+    data.append(definition(WEAPON+'_dot','material',dict(template='material.template',
+        materialCategory='Geometry', materialType='emissive_add', surfaceType='glass', colorMap=WEAPON+'_c',
+        colorTint='0.45 1 0.42 1', scaleRGB=6)))
     for action in ('reload', 'reload_empty'):
         data.append(definition(WEAPON+'_'+action, 'xanim', dict(
             filename=fr't7_viewmodels\ap9\vm_ap9_{action}.XANIM_BIN',
