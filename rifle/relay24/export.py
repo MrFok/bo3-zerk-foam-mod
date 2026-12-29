@@ -1,6 +1,6 @@
 """Game meshes for the Zerk Relay-24 and Revolter 99. Run with Blender's bpy 4.3."""
 
-from math import cos, sin, pi
+from math import cos, sin, pi, sqrt
 from pathlib import Path
 import sys
 
@@ -12,13 +12,18 @@ OUT = Path(__file__).resolve().parent
 BASE = OUT.parents[1]
 sys.path[:0] = [str(BASE), str(BASE / ".build")]
 from PyCoD import xmodel as xm
-from studio.mesh import box, cyl, fillet, lathe, panel, sweep
+from studio.mesh import box, cyl, lathe, panel, sweep
 from studio.specs import INCH, C, H, K, O, R
 
 BLUE = "mat_cobalt_abs"
 WHITE = "mat_elite_white"
 SLATE = "mat_slate_abs"
 BEAD = "mat_sight_bead"
+OPTIC_Z = 1.98 + 0.4 * 5.48 / (6.30243 - 1.60243)
+BOLT = [(-0.4, 0.50), (0.64, 0.50), (0.58, 0.26), (0.09, 0.07),
+        (0.32, 0.07), (-0.22, -0.22), (0.42, -0.22), (0.31, -0.50),
+        (-0.64, -0.50), (-0.58, -0.26), (-0.09, -0.07), (-0.32, -0.07),
+        (0.22, 0.22), (-0.45, 0.22)]
 bpy.ops.wm.open_mainfile(filepath=str(OUT / "Relay.blend"))
 master = bpy.data.collections["MASTER"]
 
@@ -122,76 +127,110 @@ def drum():
             cyl("G Pivot pin", C, "X", 0, z, 14.35, 14.40, 0.152, 0.016)
         else:
             cyl("G Axle cap", O, "X", 0, z, 17.29, 17.52, 0.91, 0.056, 128)
-            bolt = [(-0.4, 0.50), (0.64, 0.50), (0.58, 0.26), (0.09, 0.07),
-                    (0.32, 0.07), (-0.22, -0.22), (0.42, -0.22), (0.31, -0.50),
-                    (-0.64, -0.50), (-0.58, -0.26), (-0.09, -0.07), (-0.32, -0.07),
-                    (0.22, 0.22), (-0.45, 0.22)]
-            panel("G Inlaid bolt", WHITE, [(y, z + h) for y, h in bolt],
+            panel("G Inlaid bolt", WHITE, [(y, z + h) for y, h in BOLT],
                   17.49, 17.55, 0.012, 0.016, "X")
 
 
 def scope():
-    # The AP9 upper optic track raises the view-model sight line by 0.4 game units.
-    view_scale = (6.30243 - 1.60243) / 5.48
-    z = 1.98 + 0.4 / view_scale
+    # The AP9 upper track moves the eye 0.4 game units above the base sight.
+    z = OPTIC_Z
 
-    # Flare the bore along the ADS rays, leaving the full rim visible at 16:9.
-    rear, front = 9.20, 10.74
-    angles = [2 * pi * i / 96 for i in range(96)]
+    def tube(name, material, profile, sides=64):
+        return lathe("C Optic " + name, material, "X", 0, z, profile, 0, sides, hollow=True)
 
-    def section(x, margin):
-        distance = 3.02767 + 4.952 + (x - 16) * 0.78
-        radius = distance * .1825 / view_scale + margin
-        return [(x, radius * cos(a), z + radius * sin(a)) for a in angles]
+    # The Distance Scope has a fluted eyepiece and a short, stepped focusing collar.
+    angles = [2 * pi * i / 120 for i in range(120)]
 
-    def mold(name, material, profile):
-        sweep("C Optic " + name, material, [section(x, m) for x, m in profile], loop=True)
+    def sleeve(x, radius, depth):
+        def flute(a):
+            return radius - depth * max(0, cos(10 * a))
+        return [(x, flute(a) * cos(a), z + flute(a) * sin(a)) for a in angles]
 
-    # The rear face rolls from a thin rubber seal into the recessed orange lip.
-    mold("liner", K, [(rear, .024), (rear + .042, .012), (front, 0),
-                      (front, .022), (rear + .05, .035), (rear, .035)])
-    mold("seal", R, [(rear - .012, .029), (rear + .022, .018), (rear + .08, .024),
-                     (rear + .08, .047), (rear + .004, .046), (rear - .012, .038)])
-    mold("inlay", O, [(rear - .004, .039), (rear + .01, .036), (rear + .128, .04),
-                      (rear + .128, .060), (rear + .022, .061), (rear - .004, .052)])
-    mold("hood", BLUE, [(rear + .009, .055), (rear + .05, .050), (rear + .21, .026),
-                        (front - .13, .014), (front - .13, .068), (9.42, .076),
-                        (9.29, .082), (9.24, .079), (rear + .009, .070)])
-    mold("split", C, [(9.38, .072), (9.38, .081), (9.43, .081), (9.43, .067)])
-    mold("cap", WHITE, [(9.41, .068), (9.41, .079), (9.46, .084), (9.68, .086),
-                        (10.34, .078), (10.39, .071), (10.39, .059)])
-    mold("front bumper", O, [(10.56, .016), (front + .01, .012), (front + .01, .046),
-                             (front - .015, .062), (10.63, .072), (10.56, .067)])
+    sweep("C Optic eyepiece", SLATE, [sleeve(*p) for p in [
+        (4.04, .477, 0), (4.04, .526, 0), (4.06, .553, 0),
+        (4.11, .553, 0), (4.12, .543, 0), (4.15, .543, 0), (4.16, .552, 0),
+        (4.23, .552, 0), (4.245, .552, .017), (4.275, .552, .029),
+        (5.12, .552, .029), (5.12, .464, 0), (4.06, .464, 0)]], loop=True)
+    tube("eyecup", R, [(4.015, .445), (4.015, .501), (4.034, .527), (4.054, .526),
+                       (4.054, .454), (4.16, .451), (4.16, .428), (4.04, .428)])
+    tube("collar", BLUE, [(5.085, .438), (5.085, .549), (5.11, .569), (5.35, .569),
+                          (5.37, .552), (5.37, .539), (5.4, .54), (5.4, .551),
+                          (5.43, .552), (5.705, .428), (5.705, .402), (5.1, .402)])
+    tube("barrel", BLUE, [(5.62, .441), (7.78, .441), (8.51, .522),
+                          (8.51, .49), (7.78, .404), (5.62, .404)])
+    tube("eyecup liner", R, [(4.09, .428), (4.09, .451), (5.52, .449),
+                             (5.65, .418), (5.65, .354), (5.41, .413)])
+    tube("bore", R, [(5.62, .418), (7.82, .423), (8.36, .49), (8.36, .469),
+                     (7.79, .389), (5.62, .354)])
 
+    # Two unequal bands are molded into one bridge with an open gap under the tube.
+    def band(name, x, end, inner, outer, flat):
+        profile = [(x, inner), (x, outer-.027), (x+.032, outer),
+                   (end-.032, outer), (end, outer-.027), (end, inner)]
+
+        def section(at, radius):
+            ring = []
+            for a in angles[::2]:
+                y, h = cos(a), sin(a)
+                radius_at_angle = radius
+                if radius != inner:
+                    facet = max(abs(y), abs(h), .77 * abs(h) + .64 * abs(y))
+                    radius_at_angle /= max(flat, facet)
+                ring.append((at, y * radius_at_angle, z + h * radius_at_angle))
+            return ring
+        sweep("C Optic " + name, SLATE, [section(*p) for p in profile], loop=True)
+
+    band("rear band", 5.60, 6.49, .436, .55, .88)
+    band("front band", 7.91, 8.40, .473, .56, 1)
+    tube("bezel", BLUE, [(7.895, .45), (7.895, .482), (7.91, .491),
+                         (7.955, .491), (7.955, .452)], 96)
+    panel("C Optic cradle", SLATE, [(5.60, z-.407), (5.60, z-.568), (5.90, 1.604),
+          (8.14, 1.604), (8.40, z-.56), (8.40, z-.485), (7.91, z-.485),
+          (7.91, 1.871), (6.49, 1.871), (6.49, z-.407)], -.51, .51, .021)
+    box("C Optic rail foot", C, 5.88, 8.16, -.422, .422, 1.424, 1.621, .026)
+    box("C Optic shoe", O, 6.15, 7.18, -.453, .453, 1.438, 1.612, .026)
     for side in (-1, 1):
-        # Rounded cheeks protect the inset screws on the two shell halves.
-        cheek = [(.578, .313), (.727, .254), (.807, .12), (.807, -.12),
-                 (.727, -.254), (.578, -.313), (.629, -.165), (.646, 0), (.629, .165)]
-        # Denser fillets leave sliver triangles below the exporter's minimum altitude.
-        edge = fillet([(side*y, z+h) for y, h in cheek], .078, steps=2)
-        panel("C Optic cheek", BLUE, edge, 9.23, 9.53, .027, axis="X")
-        for h in (-.152, .152):
-            y = .683 * side
-            cyl("C Optic screw socket", C, "X", y, z+h, 9.222, 9.254, .046, 0, 32)
-            cyl("C Optic screw", H, "X", y, z+h, 9.218, 9.228, .028, 0, 24)
-            box("C Optic screw slot", K, 9.214, 9.22, y-.017, y+.017, z+h-.005, z+h+.005, 0)
-            box("C Optic cross", K, 9.213, 9.22, y-.005, y+.005, z+h-.017, z+h+.017, 0)
-        box("C Optic latch bed", C, 9.214, 9.26, side*.671, side*.779, z-.081, z+.081, 0, .04)
-        box("C Optic latch", O, 9.193, 9.23, side*.693, side*.757, z-.06, z+.06, .009, .025)
-        cyl("C Optic button seat", SLATE, "Y", 9.95, z, side*.728, side*.824, .191, .019, 32)
-        cyl("C Optic button gasket", C, "Y", 9.95, z, side*.809, side*.832, .152, .006, 32)
-        cyl("C Optic release", O, "Y", 9.95, z, side*.822, side*.858, .13, .014, 32)
-        for h in (-.055, 0, .055):
-            box("C Optic tread", O, 9.88, 10.02, side*.854, side*.869, z+h-.01, z+h+.01, .005)
+        for x in (5.795, 6.046, 6.297, 8.052, 8.265):
+            box("C Optic band inset", C, x-.082, x+.082, .543*side, .564*side,
+                z-.037, z+.037, .008, .035)
+            box("C Optic band pad", H, x-.065, x+.065, .558*side, .568*side,
+                z-.023, z+.023, 0, .022)
 
-    box("C Clamp", SLATE, 9.57, 10.75, -0.47, 0.47, 1.416, 1.571, 0.031)
-    panel("C Saddle", C, [(9.44, 1.515), (10.59, 1.515), (10.59, 1.596), (9.44, 1.783)],
-          -.396, .396, .022)
-    for x in (9.74, 10.58):
-        for side in (-1, 1):
-            cyl("C Mount bolt", H, "Y", x, 1.494, 0.46 * side, 0.501 * side, 0.055, 0.009)
-    cyl("C Optic dot outline", K, "X", 0, z, 10.61, 10.619, .030, 0, 48)
-    cyl("C Optic dot", BEAD, "X", 0, z, 10.60, 10.607, .022, 0, 48)
+    # Seat the angled dial on the curved tube without protruding into the bore.
+    def dial_ring(height, radius):
+        ring = []
+        for a in angles[::3]:
+            x, y = radius * cos(a), radius * sin(a)
+            h = height if height else (sqrt(.43**2 - y*y) + .5*x) / cos(pi/6)
+            ring.append((6.69 + x*cos(pi/6) + .5*h, y, z + h*cos(pi/6) - .5*x))
+        return ring
+
+    sweep("C Optic adjustment", SLATE, [dial_ring(h, r) for h, r in [
+        (0, .223), (.675, .223), (.684, .216), (.704, .216), (.713, .231),
+        (.855, .231), (.874, .211), (.874, .166), (.863, .155)]])
+
+    # The objective hood slopes back underneath the lens. Its rim clears the ADS cone.
+    def hood(at, radius, cut):
+        return [(at - cut * max(0, .08 - sin(a)), radius*cos(a), z + radius*sin(a))
+                for a in angles]
+
+    sweep("C Optic sunshade", O, [hood(*p) for p in [
+        (8.34, .474, 0), (8.34, .505, 0), (8.94, .788, 0), (9.0, .804, 0),
+        (10.02, .812, .60), (10.046, .8, .60), (10.06, .79, .60),
+        (10.08, .79, .60), (10.085, .801, .60), (10.135, .797, .60),
+        (10.16, .79, .60), (10.16, .77, .60), (10.12, .765, .60),
+        (9.44, .745, 0), (9.11, .713, 0), (8.4, .493, 0)]], loop=True)
+    for side in (-1, 1):
+        panel("C Optic molded bolt", O, [(9.48 - side*u*.414, z+.058+h*.414) for u, h in BOLT],
+              side*.755, side*.821, .009)
+    tube("objective", C, [(8.28, .463), (8.28, .475), (9.11, .732), (9.44, .756),
+                          (9.44, .684), (9.36, .647), (9.02, .593)], 96)
+    tube("retaining lip", O, [(8.09, .436), (8.11, .47), (8.19, .485),
+                              (8.19, .449), (8.12, .43)], 96)
+    tube("focus seat", K, [(8.91, .59), (9.4, .667), (9.4, .639),
+                           (9.375, .632), (9.33, .629), (9.28, .63), (8.91, .576)], 96)
+    cyl("C Optic dot outline", K, "X", 0, z, 9.31, 9.319, .022, 0, 48)
+    cyl("C Optic dot", BEAD, "X", 0, z, 9.30, 9.307, .0162, 0, 48)
 
 
 box("C Control guide", C, 11.225, 16.595, 1.114, 1.285, -0.545, -0.393, 0.039)
@@ -260,6 +299,11 @@ def export(kind, ratio, seat, sight, upgraded):
             o.modifiers.move(o.modifiers.find(mod.name), o.modifiers.find("Face weighting"))
     graph = bpy.context.evaluated_depsgraph_get()
     for obj in objects:
+        # The ADS eye sits inside the blue barrel. Leave the view sleeve open
+        # behind the front bezel so the player can see past both sides.
+        if illuminated and obj.name in {"C Optic bore", "C Optic eyecup liner"}:
+            continue
+        sleeve = illuminated and obj.name in {"C Optic barrel", "C Optic collar", "C Optic rear band"}
         o = obj.evaluated_get(graph)
         material = 1 if illuminated and obj.name == "C Optic dot" else 0
         idx = 1 if o.get("bone") == "tag_clip" else 2 if o.name.startswith("C Moving") else 0
@@ -293,6 +337,10 @@ def export(kind, ratio, seat, sight, upgraded):
         coords = [(Vector(p) - center) * scale for p in points]
         tile_u, tile_v = tiles[obj.active_material]
         for tri in data.loop_triangles:
+            if sleeve:
+                radial = tri.center - Vector((tri.center.x, 0, OPTIC_Z * INCH))
+                if tri.normal.dot(radial) < -1e-6:
+                    continue
             a, b, c = (Vector(mesh.verts[base + i].offset) for i in tri.vertices)
             longest = max((a - b).length, (b - c).length, (c - a).length)
             cross = (b - a).cross(c - a)

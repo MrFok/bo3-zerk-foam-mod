@@ -22,11 +22,11 @@ def relative_pose(parent, part):
 
 
 def check_scope(shell, eye):
-    # Sample diameters through the optic itself. The rail beyond it sits below the dot.
+    # Include the near end of the tube, angled dial and cradle. Stop beyond the hood.
     xyz = np.asarray([v.offset for v in shell.verts]) - eye
     triangles = xyz[[[c.vertex for c in face.indices] for face in shell.faces]]
     x = triangles[:, :, 0]
-    optic = triangles[((x >= 2.6) & (x <= 3.9)).all(axis=1)]
+    optic = triangles[((x > 0) & (x <= 3.6)).all(axis=1)]
     projected = optic[:, :, 1:] / optic[:, :, :1]
     end = np.roll(projected, -1, axis=1)
     radii = []

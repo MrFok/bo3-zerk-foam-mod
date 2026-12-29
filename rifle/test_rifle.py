@@ -19,9 +19,11 @@ class AssetTests(unittest.TestCase):
         points = np.array([mesh.verts[c.vertex].offset for mesh in model.meshes
                            for face in mesh.faces if face.material_id == dot for c in face.indices])
         self.assertGreater(len(points), 0)
-        np.testing.assert_allclose(np.ptp(points[:, 1:], axis=0), [0.038, 0.038], atol=0.001)
-        np.testing.assert_allclose((points.min(axis=0) + points.max(axis=0)) / 2,
-                                   [0.744, 0, 6.702], atol=0.002)
+        center = (points.min(axis=0) + points.max(axis=0)) / 2
+        np.testing.assert_allclose(center, [-0.271, 0, 6.702], atol=0.002)
+        distance = center[0] + 3.02767
+        diameter = 2 * np.degrees(np.arctan(np.ptp(points[:, 1:], axis=0) / (2 * distance)))
+        np.testing.assert_allclose(diameter, [.576, .576], atol=.01)
 
     def test_relay_handguard_normals(self):
         for suffix in ("", "_upgraded"):

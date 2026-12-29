@@ -7,7 +7,9 @@ Start with **Zerk Relay-24**, a 24-dart automatic rifle. Pack-a-Punch turns it i
 | ![Zerk Relay-24 left](rifle/relay24/relay24-left.png) | ![Zerk Relay-24 right](rifle/relay24/relay24.png) |
 | ![Revolter 99 left](rifle/relay24/revolter99-left.png) | ![Revolter 99 right](rifle/relay24/revolter99.png) |
 
-These are offline renders of the exported models. With the local BO2 packs, Relay rocks its magazine into place and reaches over the receiver to charge on empty. Revolter uses a circular molded optic with an outlined green dot, the HAMR drum exchange and palm strike. Both rifles keep the balanced Dock sounds and skip the charging pull on tactical reloads.
+These are offline renders of the exported models. Revolter’s circular optic follows the [Nerf Modulus Distance Scope](https://www.blasterbarn.com/products/nerf-modulus-distance-scope). The world model has a full tube. The first-person model leaves the inside of the tube open behind the front bezel to preserve peripheral vision when aiming.
+
+With the local BO2 packs, Relay rocks its magazine into place and reaches over the receiver to charge on empty. Revolter uses the HAMR drum exchange and palm strike. Both rifles keep the balanced Dock sounds and skip the charging pull on tactical reloads.
 
 ## Balance review
 
