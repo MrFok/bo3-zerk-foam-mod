@@ -7,10 +7,12 @@ import unittest
 import wave
 from collections import Counter
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT))
+sys.path[:0] = [str(ROOT), str(ROOT/'.build')]
 import build
+from PyCoD import xanim
 from tools import foam
 
 BASE = '''
@@ -40,28 +42,109 @@ function on_player_connect() {}
 
 
 class TestMod(unittest.TestCase):
+    def test_preview_hand_tracks_and_scope_material(self):
+        aliases = Path('share/raw/sound/aliases/fd_relay.csv')
+        data = {build.GDT: build.combine_gdt(BASE,(foam.BO3/build.GDT).read_text()).encode(),
+                aliases: (foam.BO3/aliases).read_bytes()}
+        for action in ('reload','reload_empty'):
+            data[Path(f'xanim_export/fd/fd_relay18_upgraded_{action}.XANIM_BIN')] = b'\x00fd_relay18'
+        result = build.preview_plan(data)
+        gdt = result[Path('source_data/fd_relay04.gdt')]
+        dot = gdt.split(b'"fd_relay04_dot" ( "material.gdf" )')[1].split(b'}')[0]
+        self.assertIn(b'"materialType" "emissive_add"', dot)
+        self.assertIn(b'"colorMap" "fd_relay04_c"', dot)
+        self.assertIn(b'"surfaceType" "glass"', dot)
+        for key,action in [('reloadAnim','reload'),('reloadEmptyAnim','reload_empty')]:
+            self.assertIn(f'"{key}" "fd04_{action}"'.encode(),gdt)
+            drum = f'fd_relay04_upgraded_{action}'
+            self.assertIn(f'"{key}" "{drum}"'.encode(),gdt)
+            self.assertIn(rf'"filename" "fd\\{drum}.XANIM_BIN"'.encode(),gdt)
+            self.assertEqual(result[Path(f'xanim_export/fd/{drum}.XANIM_BIN')], b'\x00fd_relay18')
+            self.assertIn(rf'"filename" "t7_viewmodels\\ap9\\vm_ap9_{action}.XANIM_BIN"'.encode(),gdt)
+            self.assertNotIn(b'fly_ap9_',gdt)
+            self.assertIn(Path('sound_assets/fd')/f'fd04_{action}.wav',result)
+
     def test_rifle_data(self):
         custom = (foam.BO3/build.GDT).read_text()
         combined = build.combine_gdt(BASE,custom)
         self.assertNotIn('smg_standard_mp',combined)
-        rifle = combined.split('"fd_relay18" ( "bulletweapon.gdf" )')[1]
+        rifle = combined.split('"fd_relay18" ( "bulletweapon.gdf" )')[1].split('}')[0]
         fields = re.findall(r'"(\w+)" "([^"]*)"',rifle)
         w = dict(fields)
         self.assertEqual(len(w),len(fields))
         self.assertEqual(w['ammoCountClipRelative'],'1')
-        self.assertEqual((w['clipSize'],w['fireTime'],w['fireDelay']),('18','0.1','0'))
+        self.assertEqual((w['clipSize'],w['fireTime'],w['fireDelay']),('24','0.1','0'))
         self.assertEqual(w['attachViewModel5']+w['attachWorldModel5']+w['worldClipModel'],'')
         self.assertEqual(w['loopFireSoundPlayer'],'')
         self.assertEqual(w['gunModel'],'fd_relay18_view')
         self.assertEqual(w['weaponClass'],'rifle')
-        for key,anim in [('reload','vm_ap9_reload'),('reloadEmpty','vm_ap9_reload_empty')]:
+        for key,anim in [('reload','fd_relay18_reload'),('reloadEmpty','fd_relay18_reload_empty')]:
             self.assertEqual(w[key+'Anim'],anim)
             add = float(w[key+'AddTime'])
             duration = float(w[key+'Time'])
             self.assertLess(add,duration)
             with wave.open(str(foam.BO3/'sound_assets/fd'/(w[key+'Sound'][3:]+'.wav'))) as f:
-                self.assertLess(f.getnframes()/f.getframerate(),duration)
+                self.assertEqual(f.getnframes()/f.getframerate(),duration)
                 self.assertGreater(f.getnframes()/f.getframerate(),add)
+
+    def test_pack_a_punch_pair(self):
+        combined = build.combine_gdt(BASE, (foam.BO3/build.GDT).read_text())
+        zone = (foam.MOD/'zone_source/zm_mod.zone').read_text().splitlines()
+        script = build.add_starting_rifle(SCRIPT)
+        self.assertIn('zm_weapons::add_zombie_weapon( "fd_relay18", "fd_relay18_upgraded"', script)
+        self.assertIn("zm_weapons::get_upgrade_weapon( weapon, false ) != upgrade", script)
+        for upgraded in (False, True):
+            name = foam.UPGRADE if upgraded else foam.WEAPON
+            self.assertIn('weapon,'+name, zone)
+            body = combined.split(f'"{name}" ( "bulletweapon.gdf" )')[1].split('}')[0]
+            fields = dict(re.findall(r'"(\w+)" "([^"]*)"', body))
+            self.assertEqual(fields['displayName'], 'Revolter 99' if upgraded else 'Zerk Relay-24')
+            self.assertEqual(fields['clipSize'], '99' if upgraded else '24')
+            self.assertEqual([int(fields[k]) for k in foam.RANGES],
+                             [100,101,1000,1001,1500,1501] if upgraded else [600,840,1080,1320,1560,1800])
+            self.assertEqual([int(fields[k]) for k in foam.DAMAGE],
+                             [175]*6 if upgraded else [120,110,100,90,80,70])
+            self.assertEqual(float(fields['locHead']), 4 if upgraded else 3.5)
+            self.assertEqual(float(fields['fireTime']), 0.1)
+            self.assertEqual(fields['ammoCountClipRelative'], '1')
+            reserves = [int(fields[k])*int(fields['clipSize']) for k in ('startAmmo','maxAmmo')]
+            self.assertEqual(reserves, [396,396] if upgraded else [120,240])
+            self.assertEqual(fields['parentWeaponName'], name)
+            self.assertEqual(fields['reloadAnim'], name+'_reload')
+            self.assertEqual(fields['reloadEmptyAnim'], name+'_reload_empty')
+            for slot, kind in [('gunModel','view'), ('worldModel','world')]:
+                self.assertEqual(fields[slot], name+'_'+kind)
+                self.assertTrue((build.MODELS/(fields[slot]+'.XMODEL_BIN')).is_file())
+        self.assertEqual(fields['adsTransInTime'], '0.18')
+        self.assertEqual(fields['adsUpAnim'], name+'_ads_up')
+        self.assertEqual(fields['adsDownAnim'], name+'_ads_down')
+        self.assertEqual(fields['adsFireAnim'], 'vm_ap9_fire_ads_hybrid')
+        self.assertEqual(fields['adsLastShotAnim'], fields['adsFireAnim'])
+        self.assertEqual(fields['adsViewKickPitchMax'], '33')
+        for zoom in (1, 2, 3):
+            self.assertEqual(fields[f'adsZoom{zoom}_focalLength'], '30')
+            self.assertEqual(fields[f'adsZoom{zoom}_fStop'], '120')
+        self.assertEqual((fields['adsDofStart'], fields['adsDofEnd']), ('0', '0.1'))
+
+    def test_balance_chart_matches_rifle_settings(self):
+        html = (ROOT/'docs/balance.html').read_text(encoding='utf-8')
+        rows, _ = json.JSONDecoder().raw_decode(html.split('const guns =', 1)[1].lstrip())
+        chart = {row[0]: row[1:5] for row in rows}
+        for weapon in (foam.rifle(), foam.rifle(upgraded=True)):
+            points = [[weapon[r], weapon[d]] for r, d in zip(foam.RANGES, foam.DAMAGE)]
+            self.assertEqual(chart[weapon['displayName']], [
+                weapon['clipSize'], float(weapon['fireTime'])*1000, weapon['locHead'], points])
+
+    def test_dock_only_primes_on_empty(self):
+        def samples(path):
+            with wave.open(str(path)) as f:
+                return f.readframes(f.getnframes())
+        master = samples(ROOT/'sources/relay-dock-balanced.wav')
+        folder = foam.BO3/'sound_assets/fd'
+        self.assertEqual(samples(folder/'reload_empty.wav'), master[:2300*96])
+        tactical = samples(folder/'reload.wav')
+        self.assertEqual(tactical[850*96:1550*96], master[900*96:1600*96])
+        self.assertFalse(any(tactical[1570*96:]))
 
     def test_first_spawn_equips_before_removing_pistol(self):
         result = build.add_starting_rifle(SCRIPT)
@@ -82,6 +165,75 @@ class TestMod(unittest.TestCase):
         with self.assertRaises(ValueError):
             build.add_starting_rifle(SCRIPT.replace('on_player_connect','other'))
 
+    def test_invalid_bo2_archive_does_not_fall_back(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            foam.write(root/'share/raw'/build.SCRIPT, SCRIPT)
+            foam.write(root/'source_data/smg_standard.gdt', BASE)
+            for name in ('Galil', 'HAMR'):
+                archive = root/f'Skye_BO2_{name}.zip'
+                archive.write_bytes(b'unexpected input')
+                options = dict(galil=None, hamr=None)
+                options[name.lower()] = archive
+                with self.assertRaisesRegex(ValueError, archive.stem):
+                    build.plan(root, **options)
+            self.assertFalse((root/build.MANIFEST).exists())
+
+    def test_galil_staging_and_preview(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            foam.write(root/'share/raw'/build.SCRIPT, SCRIPT)
+            foam.write(root/'source_data/smg_standard.gdt', BASE)
+            archive = root/'Skye_BO2_Galil.zip'
+            archive.touch()
+            motions = {Path(f'xanim_export/fd/fd_relay18_{a}.XANIM_BIN'): b'\x00fd_relay18'+a.encode()
+                       for a in ('reload','reload_empty')}
+            with patch('tools.galil.GalilRig.assets', return_value=motions), \
+                    patch('build.drum_reloads', return_value={}) as legacy:
+                data = build.plan(root, galil=archive, hamr=None)
+                legacy.assert_called_once_with(root)
+            for files, gdt, name in ((data, build.GDT, 'fd_relay18'),
+                                     (build.preview_plan(data), Path('source_data/fd_relay04.gdt'), 'fd04')):
+                definitions = files[gdt]
+                self.assertNotIn(b'vm_ap9_reload', definitions)
+                for key, seconds in (('reloadAddTime', '1.32'), ('reloadEmptyAddTime', '1.35')):
+                    self.assertEqual(definitions.count(f'"{key}" "{seconds}"'.encode()), 1)
+                    self.assertEqual(definitions.count(f'"{key}" "1.3"'.encode()), 1)
+                for source, payload in motions.items():
+                    target = source.name.replace('fd_relay18', name)
+                    self.assertIn(rf'"filename" "fd\\{target}"'.encode(), definitions)
+                    self.assertEqual(files[source.with_name(target)], payload)
+
+    def test_bo2_motions_keep_dock_audio(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            foam.write(root/'share/raw'/build.SCRIPT, SCRIPT)
+            foam.write(root/'source_data/smg_standard.gdt', BASE)
+            galil, hamr = root/'galil.zip', root/'hamr.zip'
+            galil.touch()
+            hamr.touch()
+            with patch('tools.galil.GalilRig.assets', return_value={}), \
+                    patch('tools.hamr.HamrRig.assets', return_value={}):
+                data = build.plan(root, galil=galil, hamr=hamr)
+            for files, mod, prefix in [(data, 'fd_relay', ''), (build.preview_plan(data), 'fd_relay04', 'fd04_')]:
+                gdt = files[build.GDT.with_name(mod+'.gdt')]
+                self.assertNotIn(b'"2D Sound"', gdt)
+                name = 'fd_relay04_upgraded' if prefix else 'fd_relay18_upgraded'
+                for field, track in [('idleAnim','idle'), ('fireAnim','fire'), ('lastShotAnim','fire'),
+                                     ('adsFireAnim','ads_fire'), ('adsLastShotAnim','ads_fire'),
+                                     ('adsUpAnim','ads_up'), ('adsDownAnim','ads_down')]:
+                    self.assertIn(f'"{field}" "{name}_{track}"'.encode(), gdt)
+                    self.assertEqual(gdt.count(f'"{name}_{track}" ( "xanim.gdf" )'.encode()), 1)
+                for direction in ('up', 'down'):
+                    self.assertIn(Path(f'xanim_export/fd/{name}_ads_{direction}.XANIM_BIN'), files)
+                aliases = files[Path(f'share/raw/sound/aliases/{mod}.csv')]
+                samples = {r['Name']: r['FileSpec'] for r in csv.DictReader(aliases.decode().splitlines())}
+                for field, cue in [('reloadSoundPlayer','reload'), ('reloadEmptySoundPlayer','reload_empty')]:
+                    self.assertEqual(gdt.count(f'"{field}" "fd_{cue}_plr"'.encode()), 2)
+                    path = Path('sound_assets')/samples[f'fd_{cue}_plr'].replace('\\','/')
+                    self.assertEqual(path.name, prefix+cue+'.wav')
+                    self.assertEqual(files[path], (foam.BO3/'sound_assets/fd'/(cue+'.wav')).read_bytes())
+
     def test_staging(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -89,7 +241,19 @@ class TestMod(unittest.TestCase):
             base = root/'source_data/smg_standard.gdt'
             foam.write(original,SCRIPT)
             foam.write(base,BASE)
-            data = build.plan(root)
+            folder = root/'xanim_export/t7_viewmodels/ap9'
+            folder.mkdir(parents=True)
+            identity = [(1,0,0), (0,1,0), (0,0,1)]
+            for action, length in (('reload',69), ('reload_empty',84)):
+                anim = xanim.Anim()
+                anim.parts = [xanim.PartInfo('j_wrist_le'), xanim.PartInfo('tag_clip')]
+                anim.framerate = 30
+                for i in range(length):
+                    frame = xanim.Frame(i)
+                    frame.parts = [xanim.FramePart((i,0,0),identity), xanim.FramePart((0,0,0),identity)]
+                    anim.frames.append(frame)
+                anim.WriteFile_Bin(str(folder/f'vm_ap9_{action}.XANIM_BIN'),version=4)
+            data = build.plan(root, hamr=None, galil=None)
             self.assertNotIn(b'.tga"',data[build.GDT])
             for suffix in 'cgns':
                 self.assertTrue(data[Path(f'model_export/fd/fd_relay18_{suffix}.tif')].startswith(b'II*'))
@@ -98,6 +262,15 @@ class TestMod(unittest.TestCase):
             self.assertIn(b'"specColorMap" "fd_relay18_s"',data[build.GDT])
             build.stage(root,data)
             build.stage(root,data)
+            for action in ('reload','reload_empty'):
+                path = root/'xanim_export/fd'/f'fd_relay18_upgraded_{action}.XANIM_BIN'
+                frames = xanim.Anim.FromFile_Bin(str(path)).frames
+                for i in (27,47):
+                    self.assertEqual(frames[i].parts[1].offset, (0,0,0))
+                for i in (28,35,42):
+                    hand, clip = frames[i].parts
+                    self.assertEqual(hand.offset, (i,0,0))
+                    self.assertAlmostEqual(clip.offset[0]-hand.offset[0], 3.610, places=4)
             self.assertEqual(original.read_text(),SCRIPT)
             self.assertEqual(base.read_text(),BASE)
             self.assertIn('fd_first_spawn', (root/build.MOD/build.SCRIPT).read_text())
@@ -130,6 +303,10 @@ class TestMod(unittest.TestCase):
         with path.open() as handle:
             rows = list(csv.DictReader(handle))
         names = Counter(r['Name'] for r in rows)
+        volumes = {r['Name']: (int(r['VolMin']), int(r['VolMax'])) for r in rows}
+        for cue, level in [('fd_reload',93), ('fd_reload_empty',95)]:
+            self.assertEqual(volumes[cue+'_plr'], (level,level))
+            self.assertEqual(volumes[cue], (67,67))
         files = set()
         for row in rows:
             file = foam.BO3/'sound_assets'/row['FileSpec'].replace('\\','/')
@@ -141,6 +318,13 @@ class TestMod(unittest.TestCase):
         self.assertEqual(files,set((foam.BO3/'sound_assets/fd').glob('*.wav')))
         for kind in foam.PROFILES:
             fx = foam.effect_fields(kind)
+            for row in (r for r in rows if r['Name'] == fx['fireSoundPlayer']):
+                sample = foam.BO3/'sound_assets'/row['FileSpec'].replace('\\','/')
+                volume = foam.player_shot_level(sample)
+                self.assertIn(volume, range(86,89))
+                self.assertEqual((int(row['VolMin']), int(row['VolMax'])), (volume, volume))
+                self.assertEqual((row['PanType'],row['VolumeGroup']), ('2d','grp_weapon'))
+            self.assertEqual(volumes[fx['fireSound']], (73,73))
             for key in ('fireSound','fireSoundPlayer'):
                 self.assertEqual(names[fx[key]],4)
             self.assertEqual(names[fx['whizbySound']],1)

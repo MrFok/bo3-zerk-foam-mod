@@ -12,6 +12,49 @@ from build import HERE, generate, pitch_matrix, rig, verify, xm
 
 
 class AssetTests(unittest.TestCase):
+    def test_revolter_dot(self):
+        path = HERE / "relay24" / "fd_relay18_upgraded_view.XMODEL_BIN"
+        model = xm.Model.FromFile_Bin(str(path))
+        dot = [m.name for m in model.materials].index("fd_relay18_dot")
+        points = np.array([mesh.verts[c.vertex].offset for mesh in model.meshes
+                           for face in mesh.faces if face.material_id == dot for c in face.indices])
+        self.assertGreater(len(points), 0)
+        center = (points.min(axis=0) + points.max(axis=0)) / 2
+        np.testing.assert_allclose(center, [1.96246, 0, 6.70243], atol=0.002)
+        distance = center[0] + .65
+        diameter = 2 * np.degrees(np.arctan(np.ptp(points[:, 1:], axis=0) / (2 * distance)))
+        np.testing.assert_allclose(diameter, [.576, .576], atol=.01)
+        # Project the whole scope at hip level, including the rubber eyecup.
+        shell = next(mesh for mesh in model.meshes if mesh.name == 'shell')
+        xyz = np.array([pt.offset for pt in shell.verts])
+        scope = xyz[xyz[:, 2] > 6.1]
+        x, y, z = (scope - [-7.436184, 3.415242, 7.049068]).T
+        screen = .5 - .53*y/x
+        self.assertGreater(screen.min(), .63)
+        self.assertLess(screen.max(), .89)
+        self.assertLess(np.ptp(screen), .235)
+        self.assertLess(np.ptp(.53*z/x), .12)
+
+    def test_relay_handguard_normals(self):
+        for suffix in ("", "_upgraded"):
+            for kind in ("view", "world"):
+                path = HERE / "relay24" / f"fd_relay18{suffix}_{kind}.XMODEL_BIN"
+                model = xm.Model.FromFile_Bin(str(path))
+                shell = next(mesh for mesh in model.meshes if mesh.name == "shell")
+                xyz = np.asarray([v.offset for v in shell.verts])
+                faces = xyz[[[v.vertex for v in f.indices] for f in shell.faces]]
+                # Sample the flat outer molding, excluding the bevel and inset.
+                for side in (-1, 1):
+                    with self.subTest(model=path.name, side=side):
+                        planar = (np.abs(faces[:, :, 1] * side - 1.048 * 0.86) < 0.0015).all(axis=1)
+                        indices = np.flatnonzero(planar & (faces[:, :, 0].min(axis=1) > 5.3))
+                        self.assertGreater(len(indices), 0)
+                        a, b, c = faces[indices].transpose(1, 0, 2)
+                        area = np.abs(np.cross(b - a, c - a)[:, 1])
+                        facing = [np.mean([side * v.normal[1] for v in shell.faces[i].indices])
+                                  for i in indices]
+                        self.assertGreater(np.average(facing, weights=area), 0.97)
+
     def test_shipped_models(self):
         rigs = json.loads((HERE / "rig.json").read_text())
         for name, info in rigs.items():

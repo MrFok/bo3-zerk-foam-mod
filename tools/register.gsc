@@ -36,10 +36,21 @@ function fd_equip_starter()
         self fd_report( "missing Relay weapon definition" );
         return;
     }
+    upgrade = GetWeapon( "fd_relay18_upgraded" );
+    if ( !IsDefined( upgrade ) || upgrade == level.weaponNone || upgrade.name != "fd_relay18_upgraded" )
+    {
+        self fd_report( "missing Revolter weapon definition" );
+        return;
+    }
     if ( !IsDefined( level.zombie_weapons[weapon] ) )
     {
         level.zombie_include_weapons[weapon] = false;
-        zm_weapons::add_zombie_weapon( "fd_relay18", undefined, "", 0, "", "", 0, undefined, false, "" );
+        zm_weapons::add_zombie_weapon( "fd_relay18", "fd_relay18_upgraded", "", 0, "", "", 0, undefined, false, "" );
+    }
+    if ( !zm_weapons::can_upgrade_weapon( weapon ) || zm_weapons::get_upgrade_weapon( weapon, false ) != upgrade )
+    {
+        self fd_report( "Relay upgrade registration failed" );
+        return;
     }
     if ( !( self HasWeapon( weapon ) ) )
     {

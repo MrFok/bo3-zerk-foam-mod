@@ -16,9 +16,14 @@ PROFILES = {
     'elite': (8000, 12, 2, (26, 89, 238)),
     'mega': (5600, 15, 2.8, (209, 37, 44))
 }
+PLAYER_SHOT = 87
+PLAYER_RELOAD = {'reload': 93, 'reload_empty': 95}
 CLASSES = {'smg':'light', 'pistol':'light', 'rifle':'elite', 'mg':'elite',
            'spread':'mega', 'pistol spread':'mega'}
 WEAPON = 'fd_relay18'
+UPGRADE = WEAPON + '_upgraded'
+RANGES = ('maxDamageRange', 'damageRange2', 'damageRange3', 'damageRange4', 'damageRange5', 'minDamageRange')
+DAMAGE = ('damage', 'damage2', 'damage3', 'damage4', 'damage5', 'minDamage')
 
 
 def write(path, content):
@@ -42,17 +47,41 @@ def effect_fields(kind):
     return result
 
 
-def rifle():
+def rifle(upgraded=False):
+    name = UPGRADE if upgraded else WEAPON
     attrs = effect_fields('elite')
     attrs.update(weaponType='bullet', weaponClass='rifle', fireType='Full Auto', fireTime='0.1',
-                 fireDelay=0, clipSize=18, startAmmo=5, maxAmmo=10, ammoCountClipRelative=1,
-                 damage=85, damage2=76, damage3=65, damage4=53, damage5=47,
-                 displayName='ZERK RELAY-18', parentWeaponName=WEAPON, ammoName=WEAPON, clipName=WEAPON,
-                 gunModel=WEAPON+'_view', worldModel=WEAPON+'_world', worldClipModel='',
+                 fireDelay=0, clipSize=99 if upgraded else 24,
+                 startAmmo=4 if upgraded else 5, maxAmmo=4 if upgraded else 10, ammoCountClipRelative=1,
+                 displayName='Revolter 99' if upgraded else 'Zerk Relay-24',
+                 parentWeaponName=name, ammoName=name, clipName=name,
+                 gunModel=name+'_view', worldModel=name+'_world', worldClipModel='',
                  attachViewModel5='', attachWorldModel5='', hideTags='',
-                 reloadAnim='vm_ap9_reload', reloadEmptyAnim='vm_ap9_reload_empty',
+                 reloadAnim=name+'_reload', reloadEmptyAnim=name+'_reload_empty',
                  reloadTime=1.8, reloadEmptyTime=2.3, reloadAddTime=1.3, reloadEmptyAddTime=1.3,
                  raiseSoundPlayer='fd_spin', firstRaiseSoundPlayer='fd_spin')
+    if upgraded:
+        attrs.update(zip(RANGES, (100, 101, 1000, 1001, 1500, 1501)))
+        attrs.update(dict.fromkeys(DAMAGE, 175))
+        attrs.update(locHead=4,
+                     adsUpAnim=name+'_ads_up', adsDownAnim=name+'_ads_down',
+                     adsFireAnim='vm_ap9_fire_ads_hybrid', adsLastShotAnim='vm_ap9_fire_ads_hybrid',
+                     adsTransInTime=0.18, adsTransOutTime=0.18, sprintOutTime=0.21,
+                     adsZoom1_focalLength=30, adsZoom2_focalLength=30, adsZoom3_focalLength=30,
+                     adsZoom1_fStop=120, adsZoom2_fStop=120, adsZoom3_fStop=120,
+                     adsDofStart=0, adsDofEnd=0.1)
+        for stance in ('ads', 'hip'):
+            for axis in ('Pitch', 'Yaw'):
+                attrs[stance+'GunKick'+axis+'Min'] = -6
+                attrs[stance+'GunKick'+axis+'Max'] = 6
+            attrs.update({stance+'ViewKickPitchMin': -30, stance+'ViewKickPitchMax': 33,
+                          stance+'ViewKickYawMin': -33, stance+'ViewKickYawMax': 24,
+                          stance+'ViewKickMinMagnitude': 6 if stance == 'ads' else 12})
+    else:
+        # At 40 units per meter, the Relay loses 10 damage every 6 m from 15 to 45 m.
+        attrs.update(zip(RANGES, (600, 840, 1080, 1320, 1560, 1800)))
+        attrs.update(zip(DAMAGE, (120, 110, 100, 90, 80, 70)))
+        attrs.update(locHead=3.5, adsTransInTime=0.25, adsTransOutTime=0.25, sprintOutTime=0.3)
     for key, cue in [('reloadSound','reload'),('reloadEmptySound','reload_empty'),('emptyFireSound','empty')]:
         attrs[key] = 'fd_' + cue
         attrs[key+'Player'] = 'fd_'+cue+'_plr'
@@ -68,6 +97,12 @@ def fields(values):
 def definition(name, asset, values, parent=False):
     kind = f'[ "{asset}" ]' if parent else f'( "{asset}.gdf" )'
     return f'\t"{name}" {kind}\n\t{{\n' + fields(values) + '\t}\n'
+
+
+def motion(name, source, *, loop=False):
+    return definition(name, 'xanim', dict(filename=source+'.XANIM_BIN',
+        model=r'weapons_t7\ap9_gremlin\wpn_t7_smg_ap9_skeleton.XMODEL_BIN',
+        type='relative', looping=int(loop), useBones=0))
 
 
 def sprite(name, color):
@@ -128,11 +163,39 @@ def assets():
         normalMap=WEAPON+'_n',specColorMap=WEAPON+'_s',
         fixedGloss=0,glossSurfaceType='<custom>',glossRangeMin=0,glossRangeMax=13,
         colorTint='1 1 1 1')))
-    for suffix in ('view','world'):
-        name = WEAPON+'_'+suffix
-        data.append(definition(name,'xmodel',dict(filename=f'fd\\{name}.xmodel_bin',type='animated')))
-    data.append(definition(WEAPON,'smg_standard_mp',rifle(),parent=True))
+    data.append(definition(WEAPON+'_dot','material',dict(template='material.template',
+        materialCategory='Geometry', materialType='emissive_add', surfaceType='glass', colorMap=WEAPON+'_c',
+        colorTint='0.45 1 0.42 1', scaleRGB=6)))
+    for action in ('reload', 'reload_empty'):
+        for weapon, source in ((WEAPON, fr't7_viewmodels\ap9\vm_ap9_{action}'),
+                               (UPGRADE, fr'fd\{UPGRADE}_{action}')):
+            data.append(motion(weapon+'_'+action, source))
+    for action in ('ads_up', 'ads_down'):
+        data.append(motion(UPGRADE+'_'+action, fr'fd\{UPGRADE}_{action}'))
+    for weapon in (WEAPON, UPGRADE):
+        for suffix in ('view','world'):
+            name = weapon+'_'+suffix
+            data.append(definition(name,'xmodel',dict(filename=f'fd\\{name}.xmodel_bin',type='animated')))
+        data.append(definition(weapon,'smg_standard_mp',rifle(weapon == UPGRADE),parent=True))
     write(BO3/'source_data'/'fd_relay.gdt','{\n'+''.join(data)+'}\n')
+
+
+def player_shot_level(path):
+    """Match the energy of a -18 LUFS burst at the Relay's 600 RPM cadence."""
+    from scipy.io import wavfile
+    from scipy.signal import lfilter
+
+    rate, samples = wavfile.read(path)
+    if rate != 48000 or samples.ndim != 1 or samples.dtype != 'int16' or not samples.any():
+        raise ValueError(f'Expected a non-silent 48 kHz mono PCM16 shot at {path}')
+    # BS.1770 K-weighting at 48 kHz. Count the full tail, even when it
+    # overlaps the next dart, then divide by the time between shots.
+    shelf = lfilter([1.53512486, -2.69169619, 1.19839281],
+                    [1., -1.69065929, .73248077], samples / 32768.)
+    weighted = lfilter([1., -2., 1.], [1., -1.99004745, .99007225], shelf)
+    energy = (weighted @ weighted) / (rate * .1)
+    level = -.691 + 10 * math.log10(energy)
+    return round(PLAYER_SHOT - 18 - level)
 
 
 def aliases():
@@ -161,14 +224,18 @@ def aliases():
 
         for kind in PROFILES:
             for i in range(1,5):
-                cue(kind+'_shot',kind+'_'+str(i),73,shot=True)
-                cue(kind+'_shot_plr',kind+'_'+str(i),77,local=True,shot=True)
+                sample = f'{kind}_{i}'
+                level = player_shot_level(BO3/'sound_assets/fd'/(sample+'.wav'))
+                cue(kind+'_shot',sample,73,shot=True)
+                cue(kind+'_shot_plr',sample,level,local=True,shot=True)
             for i in range(1,4):
                 cue(kind+'_hit',kind+'_hit_'+str(i),66)
             cue(kind+'_pass',kind+'_pass',64)
-        for action in ['empty','reload','reload_empty']:
+        cue('empty','empty',67)
+        cue('empty_plr','empty',73,True)
+        for action, level in PLAYER_RELOAD.items():
             cue(action,action,67)
-            cue(action+'_plr',action,73,True)
+            cue(action+'_plr',action,level,True)
         cue('spin','spin',73,True)
 
 

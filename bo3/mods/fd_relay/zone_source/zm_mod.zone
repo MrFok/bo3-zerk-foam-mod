@@ -4,6 +4,7 @@
 
 scriptparsetree,scripts/zm/gametypes/_clientids.gsc
 weapon,fd_relay18
+weapon,fd_relay18_upgraded
 tracer,fd_light
 tracer,fd_elite
 tracer,fd_mega

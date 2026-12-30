@@ -12,4 +12,5 @@ __pycache__/
 *.tmp
 *.blend1
 *.blend2
-optix7cache.db
+**/optix7cache.db
+studio/out/*.log
