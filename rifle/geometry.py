@@ -52,8 +52,9 @@ def rounded(points, radius, steps):
 
 
 class Modeler:
-    def __init__(self, world):
+    def __init__(self, world, tiles=TILES):
         self.world = world
+        self.tiles = tiles
         self.scale = np.array([4.303 / 5.3, 0.82, 0.766] if world else [4.952 / 5.3, 0.91, 0.88])
         self.meshes = []
         self.roles = {}
@@ -80,7 +81,7 @@ class Modeler:
             decal_axis = 0 if decal == "sight" else 1
             if decal and axis == decal_axis and abs(n[axis]) > 0.9999:
                 paint = decal
-            x, y, w, h = TILES[paint]
+            x, y, w, h = self.tiles[paint]
             du, dv = w - 16, h - 16
             if paint == decal:
                 extent = bounds * self.scale

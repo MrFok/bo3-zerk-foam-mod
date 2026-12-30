@@ -1,0 +1,32 @@
+weapon,profile,pitch,mass,return_ms,vent,mechanism,resonance_hz,loop_ms,aliases,burst,spacing_ms
+smg_standard,light,1.24,0.66,30,0.16,wheel,780,83,wpn_smg_standard_fire_npc wpn_smg_standard_fire_plr,1,0
+smg_versatile,light,1.15,0.78,36,0.22,ratchet,1080,65,wpn_smg_versatile_fire_npc wpn_smg_versatile_fire_plr,1,0
+smg_fastfire,light,1.43,0.53,21,0.12,wheel,1590,50,wpn_smg_fastfire_fire_npc wpn_smg_fastfire_fire_plr,1,0
+smg_longrange,light,1.08,0.85,41,0.30,tube,530,0,,1,0
+smg_burst,light,1.36,0.62,24,0.20,spring,1360,0,wpn_smg_burst_fire_npc wpn_smg_burst_fire_plr,4,60
+smg_capacity,light,1.29,0.71,33,0.26,drum,670,82,wpn_smg_capacity_fire_npc wpn_smg_capacity_fire_plr,1,0
+ar_standard,elite,0.98,1.05,44,0.28,spring,815,96,wpn_ar_standard_fire_ads_plr wpn_ar_standard_fire_npc wpn_ar_standard_fire_plr,1,0
+ar_accurate,elite,1.10,0.91,39,0.18,wheel,1150,100,wpn_ar_accurate_fire_npc wpn_ar_accurate_fire_plr,1,0
+ar_fastburst,elite,1.22,0.82,23,0.14,ratchet,1420,0,wpn_ar_fastburst_fire_npc wpn_ar_fastburst_fire_plr,3,66
+ar_cqb,elite,1.17,0.89,31,0.23,wheel,930,82,wpn_ar_cqb_fire_npc wpn_ar_cqb_fire_plr,1,0
+ar_damage,elite,0.84,1.29,58,0.35,tube,390,115,wpn_ar_damage_fire_npc wpn_ar_damage_fire_plr,1,0
+ar_longburst,elite,1.04,0.97,32,0.19,drum,1020,0,wpn_ar_long_burst_fire_npc wpn_ar_long_burst_fire_plr,4,60
+ar_marksman,elite,0.90,1.16,71,0.40,spring,510,0,wpn_ar_marksman_fire_npc wpn_ar_marksman_fire_plr,1,0
+lmg_light,elite,1.01,1.12,49,0.33,ratchet,620,115,wpn_lmg_light_fire_npc wpn_lmg_light_fire_plr,1,0
+lmg_heavy,elite,0.77,1.42,61,0.43,drum,350,0,wpn_lmg_heavy_fire_npc wpn_lmg_heavy_fire_plr,6,55
+lmg_cqb,elite,1.12,1.02,35,0.25,wheel,580,82,wpn_lmg_cqb_fire_npc wpn_lmg_cqb_fire_plr,1,0
+lmg_slowfire,elite,0.72,1.55,86,0.50,ratchet,305,182,wpn_lmg_slowfire_fire_npc wpn_lmg_slowfire_fire_plr,1,0
+shotgun_pump,mega,0.70,1.62,98,0.70,cluster,400,0,wpn_870mcs_fire_ads_npc wpn_870mcs_fire_ads_plr wpn_870mcs_fire_npc wpn_870mcs_fire_plr,1,0
+shotgun_semiauto,mega,0.81,1.38,69,0.58,cluster,770,0,wpn_srm1216_fire_npc wpn_srm1216_fire_plr,1,0
+shotgun_precision,mega,0.92,1.47,82,0.46,tube,960,0,wpn_precision_fire_ads_npc wpn_precision_fire_ads_plr wpn_precision_fire_npc wpn_precision_fire_plr,1,0
+shotgun_fullauto,mega,0.95,1.23,51,0.52,cluster,1270,0,wpn_shotgun_full_auto_fire_ads_npc wpn_shotgun_full_auto_fire_ads_plr wpn_shotgun_full_auto_fire_npc wpn_shotgun_full_auto_fire_plr,1,0
+sniper_powerbolt,elite,0.68,1.66,114,0.67,tube,250,0,wpn_dsr50_fire_ads_npc wpn_dsr50_fire_ads_plr wpn_dsr50_fire_npc wpn_dsr50_fire_plr,1,0
+sniper_fastbolt,elite,0.88,1.30,89,0.48,spring,680,0,wpn_sfb_fire_npc wpn_sfb_fire_plr,1,0
+sniper_fastsemi,elite,1.02,1.14,62,0.38,ratchet,895,0,wpn_ssf_fire_ads_npc wpn_ssf_fire_ads_plr wpn_ssf_fire_npc wpn_ssf_fire_plr,1,0
+sniper_chargeshot,elite,1.19,1.41,76,0.64,wheel,1850,0,,3,50
+pistol_standard,light,1.32,0.70,54,0.21,spring,1700,0,wpn_mr6_core_fire_npc wpn_mr6_core_fire_lh_npc wpn_mr6_core_fire_rh_npc wpn_mr6_fire_ads_plr wpn_mr6_fire_lh_plr wpn_mr6_fire_plr wpn_mr6_fire_rh_plr,1,0
+pistol_burst,light,1.46,0.59,29,0.15,ratchet,2020,0,wpn_pistol_burst_fire_lh_npc wpn_pistol_burst_fire_lh_plr wpn_pistol_burst_fire_npc wpn_pistol_burst_fire_plr wpn_pistol_burst_fire_rh_npc wpn_pistol_burst_fire_rh_plr,3,60
+pistol_fullauto,light,1.38,0.56,26,0.11,wheel,1330,83,wpn_pistol_fullauto_fire_lh_npc wpn_pistol_fullauto_fire_lh_plr wpn_pistol_fullauto_fire_npc wpn_pistol_fullauto_fire_plr wpn_pistol_fullauto_fire_rh_npc wpn_pistol_fullauto_fire_rh_plr,1,0
+pistol_revolver38,light,0.96,1.21,87,0.37,drum,490,0,wpn_bloodhound_fire_npc wpn_bloodhound_fire_plr,1,0
+launcher_standard,projectile,0.64,1.82,128,0.92,tube,185,0,wpn_rpg_fire_npc wpn_rpg_fire_plr,1,0
+launcher_lockonly,projectile,0.59,1.97,144,1.05,spring,320,0,,1,0
