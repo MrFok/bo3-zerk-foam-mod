@@ -16,6 +16,8 @@ PROFILES = {
     'elite': (8000, 12, 2, (26, 89, 238)),
     'mega': (5600, 15, 2.8, (209, 37, 44))
 }
+PLAYER_SHOT = 87
+PLAYER_RELOAD = {'reload': 93, 'reload_empty': 95}
 CLASSES = {'smg':'light', 'pistol':'light', 'rifle':'elite', 'mg':'elite',
            'spread':'mega', 'pistol spread':'mega'}
 WEAPON = 'fd_relay18'
@@ -178,6 +180,24 @@ def assets():
     write(BO3/'source_data'/'fd_relay.gdt','{\n'+''.join(data)+'}\n')
 
 
+def player_shot_level(path):
+    """Match the energy of a -18 LUFS burst at the Relay's 600 RPM cadence."""
+    from scipy.io import wavfile
+    from scipy.signal import lfilter
+
+    rate, samples = wavfile.read(path)
+    if rate != 48000 or samples.ndim != 1 or samples.dtype != 'int16' or not samples.any():
+        raise ValueError(f'Expected a non-silent 48 kHz mono PCM16 shot at {path}')
+    # BS.1770 K-weighting at 48 kHz. Count the full tail, even when it
+    # overlaps the next dart, then divide by the time between shots.
+    shelf = lfilter([1.53512486, -2.69169619, 1.19839281],
+                    [1., -1.69065929, .73248077], samples / 32768.)
+    weighted = lfilter([1., -2., 1.], [1., -1.99004745, .99007225], shelf)
+    energy = (weighted @ weighted) / (rate * .1)
+    level = -.691 + 10 * math.log10(energy)
+    return round(PLAYER_SHOT - 18 - level)
+
+
 def aliases():
     dest = BO3/'share/raw/sound/aliases/fd_relay.csv'
     dest.parent.mkdir(parents=True,exist_ok=True)
@@ -204,16 +224,18 @@ def aliases():
 
         for kind in PROFILES:
             for i in range(1,5):
-                cue(kind+'_shot',kind+'_'+str(i),73,shot=True)
-                cue(kind+'_shot_plr',kind+'_'+str(i),77,local=True,shot=True)
+                sample = f'{kind}_{i}'
+                level = player_shot_level(BO3/'sound_assets/fd'/(sample+'.wav'))
+                cue(kind+'_shot',sample,73,shot=True)
+                cue(kind+'_shot_plr',sample,level,local=True,shot=True)
             for i in range(1,4):
                 cue(kind+'_hit',kind+'_hit_'+str(i),66)
             cue(kind+'_pass',kind+'_pass',64)
         cue('empty','empty',67)
         cue('empty_plr','empty',73,True)
-        for action in ('reload','reload_empty'):
+        for action, level in PLAYER_RELOAD.items():
             cue(action,action,67)
-            cue(action+'_plr',action,80,True)
+            cue(action+'_plr',action,level,True)
         cue('spin','spin',73,True)
 
 

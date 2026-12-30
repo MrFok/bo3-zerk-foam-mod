@@ -304,8 +304,8 @@ class TestMod(unittest.TestCase):
             rows = list(csv.DictReader(handle))
         names = Counter(r['Name'] for r in rows)
         volumes = {r['Name']: (int(r['VolMin']), int(r['VolMax'])) for r in rows}
-        for cue in ('fd_reload','fd_reload_empty'):
-            self.assertEqual(volumes[cue+'_plr'], (80,80))
+        for cue, level in [('fd_reload',93), ('fd_reload_empty',95)]:
+            self.assertEqual(volumes[cue+'_plr'], (level,level))
             self.assertEqual(volumes[cue], (67,67))
         files = set()
         for row in rows:
@@ -318,6 +318,13 @@ class TestMod(unittest.TestCase):
         self.assertEqual(files,set((foam.BO3/'sound_assets/fd').glob('*.wav')))
         for kind in foam.PROFILES:
             fx = foam.effect_fields(kind)
+            for row in (r for r in rows if r['Name'] == fx['fireSoundPlayer']):
+                sample = foam.BO3/'sound_assets'/row['FileSpec'].replace('\\','/')
+                volume = foam.player_shot_level(sample)
+                self.assertIn(volume, range(86,89))
+                self.assertEqual((int(row['VolMin']), int(row['VolMax'])), (volume, volume))
+                self.assertEqual((row['PanType'],row['VolumeGroup']), ('2d','grp_weapon'))
+            self.assertEqual(volumes[fx['fireSound']], (73,73))
             for key in ('fireSound','fireSoundPlayer'):
                 self.assertEqual(names[fx[key]],4)
             self.assertEqual(names[fx['whizbySound']],1)
