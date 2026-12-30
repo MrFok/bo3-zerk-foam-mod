@@ -22,7 +22,7 @@ GALIL = ROOT/'.build/bo2galil/Skye_BO2_Galil.zip'
 SCRIPT = Path('scripts/zm/gametypes/_clientids.gsc')
 
 
-def combine_gdt(stock, custom, *, relay_transfer=None):
+def combine_gdt(stock, custom, *, relay_transfer=None, revolter_motions=None):
     base = re.search(r'"smg_standard_mp"\s*\(\s*"bulletweapon.gdf"\s*\)\s*\{([^{}]*)\}',stock)
     child = re.compile(r'"(fd_relay18(?:_upgraded)?)"\s*\[\s*"smg_standard_mp"\s*\]\s*\{([^{}]*)\}')
     if not base or sorted(m[1] for m in child.finditer(custom)) != ['fd_relay18', 'fd_relay18_upgraded']:
@@ -38,6 +38,8 @@ def combine_gdt(stock, custom, *, relay_transfer=None):
         raise ValueError('Incomplete stock weapon data')
     def expand(match):
         attrs = {**values, **dict(key_value.findall(match[2]))}
+        if revolter_motions and match[1] == 'fd_relay18_upgraded':
+            attrs.update({key: f'"{name}"' for key, name in revolter_motions.items()})
         if relay_transfer and match[1] == 'fd_relay18':
             for key, seconds in relay_transfer.items():
                 attrs[key] = f'"{seconds}"'
@@ -125,6 +127,9 @@ def plan(tools, model_dir=MODELS, hamr=HAMR, galil=GALIL):
         file = f'fd_relay18_upgraded_{kind}.XMODEL_BIN'
         data[Path('model_export/fd')/file] = (MODELS/file).read_bytes()
     sys.path[:0] = [str(ROOT), str(ROOT/'.build')]
+    from tools.revolter import aim_assets
+    data.update(aim_assets())
+    revolter_motions = None
     relay_transfer = None
     if model_dir == MODELS and galil is not None and galil.exists():
         from tools.galil import GalilRig
@@ -139,9 +144,14 @@ def plan(tools, model_dir=MODELS, hamr=HAMR, galil=GALIL):
     elif model_dir == MODELS:
         print('Zerk Relay-24: AP9 reloads (no local Galil archive selected)')
     if hamr is not None and hamr.exists():
+        from tools.foam import motion
         from tools.hamr import HamrRig
         data.update(HamrRig().assets(tools, hamr, MODELS))
-        print('Revolter 99: BO2 HAMR tactical and empty reloads (Skye)')
+        revolter_motions = HamrRig.carry
+        definitions = ''.join(motion(name, fr'fd\{name}', loop=name == revolter_motions['idleAnim'])
+                              for name in dict.fromkeys(revolter_motions.values()))
+        data[GDT] = data[GDT].rstrip().removesuffix(b'}') + definitions.encode() + b'}\n'
+        print('Revolter 99: BO2 HAMR idle, firing and both reloads (Skye)')
     else:
         print('Revolter 99: legacy AP9 reloads (no local HAMR archive selected)')
         data.update(drum_reloads(tools))
@@ -152,7 +162,8 @@ def plan(tools, model_dir=MODELS, hamr=HAMR, galil=GALIL):
                 atlas.save(out, format='TIFF')
             data[asset.with_suffix('.tif')] = out.getvalue()
     data[GDT] = data[GDT].replace(b'.tga"', b'.tif"')
-    data[GDT] = combine_gdt(base.read_text(encoding='utf-8-sig'), data[GDT].decode(), relay_transfer=relay_transfer).encode()
+    data[GDT] = combine_gdt(base.read_text(encoding='utf-8-sig'), data[GDT].decode(),
+                            relay_transfer=relay_transfer, revolter_motions=revolter_motions).encode()
     data[MOD/SCRIPT] = add_starting_rifle(script.read_text(encoding='utf-8-sig')).encode()
     return data
 
@@ -273,6 +284,9 @@ def verify_zone(mod,finish='stock'):
                 'xanim,fd_relay18_upgraded_reload','xanim,fd_relay18_upgraded_reload_empty',
                 'scriptparsetree,scripts/zm/gametypes/_clientids.gsc','impactsoundstable,fd_elite_impact'}
     required.add('material,mc/fd_relay18_dot')
+    required.update('xanim,fd_relay18_upgraded_'+name for name in ('ads_up','ads_down'))
+    if HAMR.exists():
+        required.update('xanim,fd_relay18_upgraded_'+name for name in ('idle','fire','ads_fire'))
     required.update('image,fd_relay18_'+suffix for suffix in 'cgns')
     required.update('tracer,fd_'+kind for kind in ('elite','light','mega'))
     if mod.name == 'fd_relay04':

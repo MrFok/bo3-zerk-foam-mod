@@ -1,4 +1,4 @@
-"""Fit the BO2 HAMR two-drum swap and side pull to Revolter 99."""
+"""Keep the Revolter in the HAMR support grip between two-drum swaps."""
 from copy import deepcopy
 
 import numpy as np
@@ -14,7 +14,9 @@ class HamrRig(ReloadRig):
     donor = 'HAMR'
     weapon = 'fd_relay18_upgraded'
     checksum = '403d12a860899b558e26960d035d226097b5762790a2a9ec6f5b556e393ecd96'
-    frames = {'reload': 115, 'reload_empty': 137}
+    frames = {'reload': 115, 'reload_empty': 137, 'idle': 3, 'fire': 10, 'ads_fire': 10}
+    carry = dict(idleAnim=weapon+'_idle', fireAnim=weapon+'_fire', lastShotAnim=weapon+'_fire',
+                 adsFireAnim=weapon+'_ads_fire', adsLastShotAnim=weapon+'_ads_fire')
     grip = np.array([-1.45, 0., -2.15])
 
     def prepare_view(self, model):
@@ -40,6 +42,29 @@ class HamrRig(ReloadRig):
             face.mesh_id = len(model.meshes)
         model.bones.append(bone)
         model.meshes.append(spare)
+
+    def fit_motion(self, action, motion, idle, model):
+        if action in ('reload', 'reload_empty'):
+            return super().fit_motion(action, motion, idle, model)
+        fitted = self.retarget(motion, idle, model, empty=False, carry=True)
+        names = [p.name.lower() for p in fitted.parts]
+        weapon = names.index('tag_weapon')
+        origin = fitted.frames[0].parts[weapon].offset
+        for frame in fitted.frames:
+            body = frame.parts[weapon]
+            # Keep the sleeve outside the drum. Translate the whole support
+            # chain in weapon space so the donor retains its finger poses.
+            support = np.array(body.matrix).T @ [.52, .14, 0.]
+            # A short foam-blaster stroke keeps the eyepiece clear during fire.
+            travel = np.subtract(body.offset, origin)
+            correction = -travel * (.90 if action == 'ads_fire' else .55)
+            for name, part in zip(names, frame.parts):
+                if name in ('tag_view','tag_torso','tag_ads','tag_camera','tag_cambone'):
+                    continue
+                part.offset = part.offset + correction
+                if (name.startswith('j_') and '_le' in name) or name == 'tag_weapon_left':
+                    part.offset += support
+        return fitted
 
     def framing(self, i):
         show = ramp(4, 24, i) - ramp(87, 99, i)

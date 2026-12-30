@@ -20,10 +20,20 @@ class AssetTests(unittest.TestCase):
                            for face in mesh.faces if face.material_id == dot for c in face.indices])
         self.assertGreater(len(points), 0)
         center = (points.min(axis=0) + points.max(axis=0)) / 2
-        np.testing.assert_allclose(center, [-0.271, 0, 6.702], atol=0.002)
-        distance = center[0] + 3.02767
+        np.testing.assert_allclose(center, [1.96246, 0, 6.70243], atol=0.002)
+        distance = center[0] + .65
         diameter = 2 * np.degrees(np.arctan(np.ptp(points[:, 1:], axis=0) / (2 * distance)))
         np.testing.assert_allclose(diameter, [.576, .576], atol=.01)
+        # Project the whole scope at hip level, including the rubber eyecup.
+        shell = next(mesh for mesh in model.meshes if mesh.name == 'shell')
+        xyz = np.array([pt.offset for pt in shell.verts])
+        scope = xyz[xyz[:, 2] > 6.1]
+        x, y, z = (scope - [-7.436184, 3.415242, 7.049068]).T
+        screen = .5 - .53*y/x
+        self.assertGreater(screen.min(), .63)
+        self.assertLess(screen.max(), .89)
+        self.assertLess(np.ptp(screen), .235)
+        self.assertLess(np.ptp(.53*z/x), .12)
 
     def test_relay_handguard_normals(self):
         for suffix in ("", "_upgraded"):

@@ -40,8 +40,8 @@ def check_scope(shell, eye):
         angles = np.degrees(np.arctan(hits @ direction))
         for side in (-1, 1):
             edges = side * angles[side * angles > 1]
-            if not edges.size or edges.min() < 10.25:
-                raise ValueError('Revolter scope must clear 20.5 degrees across every diameter')
+            if not edges.size or not 8.3 <= edges.min() <= 8.6:
+                raise ValueError('Revolter sight must clear 16.6–17.2 degrees across every diameter')
             radii.append(edges.min())
         outline = np.abs(angles[np.abs(angles) <= 1])
         if not outline.size or not .37 <= outline.max() <= .42:
@@ -238,6 +238,32 @@ def check_arms(animation):
         np.testing.assert_allclose(points[-1],points[0],atol=.001)
 
 
+def check_carry(model, animations):
+    drum = next(mesh for mesh in model.meshes if mesh.name == 'magazine')
+    xyz = np.array([v.offset for v in drum.verts])
+    # Exclude the feed tower from the cylindrical envelope.
+    radius = np.max(np.abs(xyz[:, 1]))
+    center_z = xyz[:, 2].min() + radius
+    rear, front = xyz[:, 0].min(), xyz[:, 0].max()
+    grip = None
+    for action, anim in animations.items():
+        tracks = {part.name.lower(): i for i, part in enumerate(anim.parts)}
+        sleeves = [i for name, i in tracks.items() if name.startswith('j_sleeve') and name.endswith('_le')]
+        if not sleeves or anim.notes:
+            raise ValueError(f'Invalid Revolter {action} sleeve tracks or sound notes')
+        for index, frame in enumerate(anim.frames):
+            body = frame.parts[tracks['tag_weapon']]
+            wrist = relative_pose(body, frame.parts[tracks['j_wrist_le']])[0]
+            if grip is None:
+                grip = wrist
+            np.testing.assert_allclose(wrist, grip, atol=.05)
+            x, y, z = np.array([relative_pose(body, frame.parts[i])[0] for i in sleeves]).T
+            separation = np.maximum(np.maximum(rear-x, x-front), np.hypot(y, z-center_z)-radius)
+            if separation.min() < .10:
+                raise ValueError(f'Support sleeve intersects drum on {action} frame {index}')
+        print(f'Revolter {action} grip and sleeve clearance verified over {len(anim.frames)} frames')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--tools', type=Path)
@@ -259,7 +285,11 @@ if __name__ == '__main__':
     grip = [p.name.lower() for p in idle.parts].index('tag_weapon')
 
     def sight_line(name):
-        ads = xanim.Anim.FromFile_Bin(str(folder/(name+'.XANIM_BIN')))
+        if name.startswith('fd_relay18_upgraded_ads_'):
+            from tools.revolter import aim
+            ads = aim(lower=name.endswith('_down'))
+        else:
+            ads = xanim.Anim.FromFile_Bin(str(folder/(name+'.XANIM_BIN')))
         torso = [p.name.lower() for p in ads.parts].index('tag_torso')
         delta = np.subtract(ads.frames[-1].parts[torso].offset, ads.frames[0].parts[torso].offset)
         if name.endswith('_down'):
@@ -315,6 +345,14 @@ if __name__ == '__main__':
             view = tmp/rig.view.name
             view.write_bytes(generated[rig.view])
             models[index] = xmodel.Model.FromFile_Bin(str(view))
+            if index == 1:
+                animations = {}
+                for action in ('idle', 'fire', 'ads_fire'):
+                    name = f'{rig.weapon}_{action}.XANIM_BIN'
+                    path = tmp/name
+                    path.write_bytes(generated[Path('xanim_export/fd')/name])
+                    animations[action] = xanim.Anim.FromFile_Bin(str(path))
+                check_carry(models[index], animations)
         for action in ('reload', 'reloadEmpty'):
             empty = action == 'reloadEmpty'
             suffix = 'reload_empty' if empty else 'reload'

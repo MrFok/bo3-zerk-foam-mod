@@ -49,11 +49,14 @@ class ReloadRig(ABC):
             assets = {self.view: path.read_bytes()}
             for action in self.frames:
                 motion = self.read_motion(source, action, folder)
-                anim = self.retarget(motion, idle, model, empty=action == 'reload_empty')
+                anim = self.fit_motion(action, motion, idle, model)
                 path = folder/f'{self.weapon}_{action}.XANIM_BIN'
                 anim.WriteFile_Bin(str(path), version=4)
                 assets[Path('xanim_export/fd')/path.name] = path.read_bytes()
         return assets
+
+    def fit_motion(self, action, motion, idle, model):
+        return self.retarget(motion, idle, model, empty=action == 'reload_empty')
 
     @abstractmethod
     def prepare_view(self, model):
@@ -70,7 +73,7 @@ class ReloadRig(ABC):
     def fit_charge(self, i, pose):
         """Optional alignment of the empty-only charging gesture."""
 
-    def retarget(self, motion, idle, model, *, empty: bool) -> xanim.Anim:
+    def retarget(self, motion, idle, model, *, empty: bool, carry=False) -> xanim.Anim:
         names = [p.name.lower() for p in motion.parts]
         target = [p.name.lower() for p in idle.parts]
         rest = dict(zip(target, idle.frames[0].parts))
@@ -83,7 +86,7 @@ class ReloadRig(ABC):
         frames = []
         for i, frame in enumerate(motion.frames):
             source = dict(zip(names, frame.parts))
-            shift = align + self.framing(i)
+            shift = align if carry else align + self.framing(i)
             weapon = source['tag_weapon']
             rotation = np.array(weapon.matrix).T
             body = weapon.offset + shift + rotation @ self.grip

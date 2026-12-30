@@ -62,7 +62,7 @@ def rifle(upgraded=False):
         attrs.update(zip(RANGES, (100, 101, 1000, 1001, 1500, 1501)))
         attrs.update(dict.fromkeys(DAMAGE, 175))
         attrs.update(locHead=4,
-                     adsUpAnim='vm_ap9_ads_hybrid_upper_up', adsDownAnim='vm_ap9_ads_hybrid_upper_down',
+                     adsUpAnim=name+'_ads_up', adsDownAnim=name+'_ads_down',
                      adsFireAnim='vm_ap9_fire_ads_hybrid', adsLastShotAnim='vm_ap9_fire_ads_hybrid',
                      adsTransInTime=0.18, adsTransOutTime=0.18, sprintOutTime=0.21,
                      adsZoom1_focalLength=30, adsZoom2_focalLength=30, adsZoom3_focalLength=30,
@@ -95,6 +95,12 @@ def fields(values):
 def definition(name, asset, values, parent=False):
     kind = f'[ "{asset}" ]' if parent else f'( "{asset}.gdf" )'
     return f'\t"{name}" {kind}\n\t{{\n' + fields(values) + '\t}\n'
+
+
+def motion(name, source, *, loop=False):
+    return definition(name, 'xanim', dict(filename=source+'.XANIM_BIN',
+        model=r'weapons_t7\ap9_gremlin\wpn_t7_smg_ap9_skeleton.XMODEL_BIN',
+        type='relative', looping=int(loop), useBones=0))
 
 
 def sprite(name, color):
@@ -161,10 +167,9 @@ def assets():
     for action in ('reload', 'reload_empty'):
         for weapon, source in ((WEAPON, fr't7_viewmodels\ap9\vm_ap9_{action}'),
                                (UPGRADE, fr'fd\{UPGRADE}_{action}')):
-            data.append(definition(weapon+'_'+action, 'xanim', dict(
-                filename=source+'.XANIM_BIN',
-                model=r'weapons_t7\ap9_gremlin\wpn_t7_smg_ap9_skeleton.XMODEL_BIN',
-                type='relative', looping=0, useBones=0)))
+            data.append(motion(weapon+'_'+action, source))
+    for action in ('ads_up', 'ads_down'):
+        data.append(motion(UPGRADE+'_'+action, fr'fd\{UPGRADE}_{action}'))
     for weapon in (WEAPON, UPGRADE):
         for suffix in ('view','world'):
             name = weapon+'_'+suffix

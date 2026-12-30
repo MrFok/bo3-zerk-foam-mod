@@ -116,8 +116,8 @@ class TestMod(unittest.TestCase):
                 self.assertEqual(fields[slot], name+'_'+kind)
                 self.assertTrue((build.MODELS/(fields[slot]+'.XMODEL_BIN')).is_file())
         self.assertEqual(fields['adsTransInTime'], '0.18')
-        self.assertEqual(fields['adsUpAnim'], 'vm_ap9_ads_hybrid_upper_up')
-        self.assertEqual(fields['adsDownAnim'], 'vm_ap9_ads_hybrid_upper_down')
+        self.assertEqual(fields['adsUpAnim'], name+'_ads_up')
+        self.assertEqual(fields['adsDownAnim'], name+'_ads_down')
         self.assertEqual(fields['adsFireAnim'], 'vm_ap9_fire_ads_hybrid')
         self.assertEqual(fields['adsLastShotAnim'], fields['adsFireAnim'])
         self.assertEqual(fields['adsViewKickPitchMax'], '33')
@@ -218,6 +218,14 @@ class TestMod(unittest.TestCase):
             for files, mod, prefix in [(data, 'fd_relay', ''), (build.preview_plan(data), 'fd_relay04', 'fd04_')]:
                 gdt = files[build.GDT.with_name(mod+'.gdt')]
                 self.assertNotIn(b'"2D Sound"', gdt)
+                name = 'fd_relay04_upgraded' if prefix else 'fd_relay18_upgraded'
+                for field, track in [('idleAnim','idle'), ('fireAnim','fire'), ('lastShotAnim','fire'),
+                                     ('adsFireAnim','ads_fire'), ('adsLastShotAnim','ads_fire'),
+                                     ('adsUpAnim','ads_up'), ('adsDownAnim','ads_down')]:
+                    self.assertIn(f'"{field}" "{name}_{track}"'.encode(), gdt)
+                    self.assertEqual(gdt.count(f'"{name}_{track}" ( "xanim.gdf" )'.encode()), 1)
+                for direction in ('up', 'down'):
+                    self.assertIn(Path(f'xanim_export/fd/{name}_ads_{direction}.XANIM_BIN'), files)
                 aliases = files[Path(f'share/raw/sound/aliases/{mod}.csv')]
                 samples = {r['Name']: r['FileSpec'] for r in csv.DictReader(aliases.decode().splitlines())}
                 for field, cue in [('reloadSoundPlayer','reload'), ('reloadEmptySoundPlayer','reload_empty')]:

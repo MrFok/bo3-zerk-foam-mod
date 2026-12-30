@@ -14,12 +14,22 @@ sys.path[:0] = [str(BASE), str(BASE / ".build")]
 from PyCoD import xmodel as xm
 from studio.mesh import box, cyl, lathe, panel, sweep
 from studio.specs import INCH, C, H, K, O, R
+from tools.revolter import EYE
 
 BLUE = "mat_cobalt_abs"
 WHITE = "mat_elite_white"
 SLATE = "mat_slate_abs"
 BEAD = "mat_sight_bead"
-OPTIC_Z = 1.98 + 0.4 * 5.48 / (6.30243 - 1.60243)
+OPTIC_Z = 1.98 + (EYE[2] - 6.30243) * 5.48 / (6.30243 - 1.60243)
+OPTIC_LENGTH = .81
+OPTIC_RADIUS = .75
+OPTIC_REAR = EYE[0] + .38 - (5.77 - 4.015) * .78 * OPTIC_LENGTH
+
+
+def optic_x(along):
+    return OPTIC_REAR + (along - 4.015) * .78 * OPTIC_LENGTH
+
+
 BOLT = [(-0.4, 0.50), (0.64, 0.50), (0.58, 0.26), (0.09, 0.07),
         (0.32, 0.07), (-0.22, -0.22), (0.42, -0.22), (0.31, -0.50),
         (-0.64, -0.50), (-0.58, -0.26), (-0.09, -0.07), (-0.32, -0.07),
@@ -132,7 +142,6 @@ def drum():
 
 
 def scope():
-    # The AP9 upper track moves the eye 0.4 game units above the base sight.
     z = OPTIC_Z
 
     def tube(name, material, profile, sides=64):
@@ -202,7 +211,7 @@ def scope():
         for a in angles[::3]:
             x, y = radius * cos(a), radius * sin(a)
             h = height if height else (sqrt(.43**2 - y*y) + .5*x) / cos(pi/6)
-            ring.append((6.69 + x*cos(pi/6) + .5*h, y, z + h*cos(pi/6) - .5*x))
+            ring.append((6.51 + x*cos(pi/6) + .5*h, y, z + h*cos(pi/6) - .5*x))
         return ring
 
     sweep("C Optic adjustment", SLATE, [dial_ring(h, r) for h, r in [
@@ -229,8 +238,10 @@ def scope():
                               (8.19, .449), (8.12, .43)], 96)
     tube("focus seat", K, [(8.91, .59), (9.4, .667), (9.4, .639),
                            (9.375, .632), (9.33, .629), (9.28, .63), (8.91, .576)], 96)
-    cyl("C Optic dot outline", K, "X", 0, z, 9.31, 9.319, .022, 0, 48)
-    cyl("C Optic dot", BEAD, "X", 0, z, 9.30, 9.307, .0162, 0, 48)
+    distance = optic_x(9.3035) - EYE[0]
+    radius = distance * .00503 / (OPTIC_RADIUS * (6.30243-1.60243)/5.48)
+    cyl("C Optic dot outline", K, "X", 0, z, 9.31, 9.319, radius*1.36, 0, 48)
+    cyl("C Optic dot", BEAD, "X", 0, z, 9.30, 9.307, radius, 0, 48)
 
 
 box("C Control guide", C, 11.225, 16.595, 1.114, 1.285, -0.545, -0.393, 0.039)
@@ -314,9 +325,23 @@ def export(kind, ratio, seat, sight, upgraded):
         matrix = o.matrix_world
         normal_matrix = matrix.to_3x3().inverted().transposed()
         # The world and view rigs have different vertical scales. Keep both optics round.
-        sy = sz if obj.name.startswith("C Optic ") else 0.86
+        optic = obj.name.startswith("C Optic ")
+        foot = obj.name in {"C Optic rail foot", "C Optic shoe"}
+        cradle = obj.name == "C Optic cradle"
+        sx = .78 * OPTIC_LENGTH if optic else .78
+        sy = sz * OPTIC_RADIUS if optic else .86
+        # Stretch only the lower part of the saddle down to the rail.
+        height = sz * OPTIC_RADIUS if optic and not foot else sz
+        if cradle:
+            height = sz * (OPTIC_Z - .407*OPTIC_RADIUS - 1.604) / (OPTIC_Z - .407 - 1.604)
         for v in data.vertices:
-            x, y, z = transform(matrix @ v.co, sy)
+            position = matrix @ v.co
+            x, y, z = transform(position, sy)
+            if optic:
+                along, _, level = position / INCH
+                x = seat[0] - 4.952 + optic_x(along)
+                pivot = 1.604 if cradle else OPTIC_Z
+                z = sight + (pivot-1.98)*sz + (level-pivot)*height
             if idx == 1 and not upgraded:
                 # Keep the top seated and extend the exposed casing into the stock grip.
                 below = max(0, seat[1] - z)
@@ -353,7 +378,7 @@ def export(kind, ratio, seat, sight, upgraded):
             corners = []
             for index, n in zip(tri.vertices, tri.split_normals):
                 a, b, c = normal_matrix @ Vector(n)
-                normal = Vector((a / 0.78, b / sy, c / sz)).normalized()
+                normal = Vector((a / sx, b / sy, c / height)).normalized()
                 uv = tile_u + sign * coords[index][u], tile_v + coords[index][v]
                 corners.append(xm.FaceVertex(base + index, tuple(normal), (1.0,) * 4, uv))
             face.indices = corners[::-1]
@@ -386,7 +411,10 @@ for upgraded in (False, True):
             "A Front bead",
         )
         for obj in objects:
-            if obj.name.startswith(removed) or obj.name in {"C Accessory rail tooth", "C Accessory rail tooth.001"}:
+            if obj.name.startswith("C Accessory rail tooth"):
+                rear = min((obj.matrix_world @ v.co).x for v in obj.data.vertices) / INCH
+                obj.hide_render = 4.952 + (rear-16)*.78 < optic_x(8.40)
+            elif obj.name.startswith(removed):
                 obj.hide_render = True
         drum()
         scope()

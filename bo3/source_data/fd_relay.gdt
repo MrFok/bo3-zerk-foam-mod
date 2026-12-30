@@ -541,6 +541,22 @@
 		"looping" "0"
 		"useBones" "0"
 	}
+	"fd_relay18_upgraded_ads_up" ( "xanim.gdf" )
+	{
+		"filename" "fd\\fd_relay18_upgraded_ads_up.XANIM_BIN"
+		"model" "weapons_t7\\ap9_gremlin\\wpn_t7_smg_ap9_skeleton.XMODEL_BIN"
+		"type" "relative"
+		"looping" "0"
+		"useBones" "0"
+	}
+	"fd_relay18_upgraded_ads_down" ( "xanim.gdf" )
+	{
+		"filename" "fd\\fd_relay18_upgraded_ads_down.XANIM_BIN"
+		"model" "weapons_t7\\ap9_gremlin\\wpn_t7_smg_ap9_skeleton.XMODEL_BIN"
+		"type" "relative"
+		"looping" "0"
+		"useBones" "0"
+	}
 	"fd_relay18_view" ( "xmodel.gdf" )
 	{
 		"filename" "fd\\fd_relay18_view.xmodel_bin"
@@ -715,8 +731,8 @@
 		"damage5" "175"
 		"minDamage" "175"
 		"locHead" "4"
-		"adsUpAnim" "vm_ap9_ads_hybrid_upper_up"
-		"adsDownAnim" "vm_ap9_ads_hybrid_upper_down"
+		"adsUpAnim" "fd_relay18_upgraded_ads_up"
+		"adsDownAnim" "fd_relay18_upgraded_ads_down"
 		"adsFireAnim" "vm_ap9_fire_ads_hybrid"
 		"adsLastShotAnim" "vm_ap9_fire_ads_hybrid"
 		"adsTransInTime" "0.18"
