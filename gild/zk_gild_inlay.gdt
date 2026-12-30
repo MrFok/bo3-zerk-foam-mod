@@ -1,0 +1,56 @@
+{
+	"zk_gild_inlay_c" ( "image.gdf" )
+	{
+		"baseImage" "texture_assets\\zk_gild\\zk_gild_inlay_c.tif"
+		"semantic" "diffuseMap"
+		"imageType" "Texture"
+		"type" "image"
+		"compressionMethod" "compressed high color"
+		"coreSemantic" "sRGB3chAlpha"
+		"colorSRGB" "0"
+		"streamable" "0"
+		"clampU" "1"
+		"clampV" "1"
+	}
+	"zk_gild_inlay_s" ( "image.gdf" )
+	{
+		"baseImage" "texture_assets\\zk_gild\\zk_gild_inlay_s.tif"
+		"semantic" "specularMap"
+		"imageType" "Texture"
+		"type" "image"
+		"compressionMethod" "compressed"
+		"coreSemantic" "sRGB3ch"
+		"colorSRGB" "0"
+		"streamable" "0"
+		"clampU" "1"
+		"clampV" "1"
+	}
+	"zk_gild_inlay_g" ( "image.gdf" )
+	{
+		"baseImage" "texture_assets\\zk_gild\\zk_gild_inlay_g.tif"
+		"semantic" "glossMap"
+		"imageType" "Texture"
+		"type" "image"
+		"compressionMethod" "compressed"
+		"coreSemantic" "Linear1ch"
+		"colorSRGB" "0"
+		"streamable" "0"
+		"clampU" "1"
+		"clampV" "1"
+	}
+	"zk_gild_inlay" ( "material.gdf" )
+	{
+		"template" "material.template"
+		"materialCategory" "Geometry"
+		"materialType" "lit_weapon"
+		"colorMap" "zk_gild_inlay_c"
+		"specColorMap" "zk_gild_inlay_s"
+		"cosinePowerMap" "zk_gild_inlay_g"
+		"surfaceType" "plastic"
+		"colorTint" "1 1 1 1"
+		"glossSurfaceType" "<custom>"
+		"fixedGloss" "0"
+		"glossRangeMin" "0"
+		"glossRangeMax" "13"
+	}
+}

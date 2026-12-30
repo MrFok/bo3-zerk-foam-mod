@@ -71,8 +71,8 @@ def plan(tools):
 def stage(root, data, manifest_path=MANIFEST):
     manifest = root/manifest_path
     old = json.loads(manifest.read_text()) if manifest.is_file() else {}
-    if (root/MOD).exists() and not manifest.is_file():
-        raise FileExistsError(f'Preserving untracked mod directory {root/MOD}')
+    if manifest.parent.exists() and not manifest.is_file():
+        raise FileExistsError(f'Preserving untracked mod directory {manifest.parent}')
     verify_and_write(root,data,old)
     manifest.write_text(json.dumps({p.as_posix():hashlib.sha256(v).hexdigest() for p,v in data.items()}, indent=2))
 
@@ -93,12 +93,14 @@ def verify_and_write(root,data,previous):
             target.write_bytes(content)
 
 
-def compile_mod(tools):
+def compile_mod(tools, mod=MOD, verify=None):
     env = dict(os.environ, TA_GAME_PATH=str(tools)+os.sep, TA_TOOLS_PATH=str(tools)+os.sep,
                TA_LOCAL_ASSET_CACHE=str(tools/'share/assetconvert')+os.sep)
     linker = tools/'bin/linker_modtools.exe'
     log = ROOT/'build-logs'
-    log.mkdir(exist_ok=True)
+    if mod != MOD:
+        log /= mod.name
+    log.mkdir(parents=True, exist_ok=True)
     def run(cmd, phase):
         result = subprocess.run(cmd, cwd=tools, env=env, capture_output=True)
         output = result.stdout + b'\n' + result.stderr
@@ -109,13 +111,13 @@ def compile_mod(tools):
         return output.decode(errors='replace')
     run([tools/'gdtdb/gdtdb.exe','/update'],'gdtdb')
     for phase in ('core_mod','zm_mod'):
-        file = tools/MOD/'zone'/(phase+'.ff')
+        file = tools/mod/'zone'/(phase+'.ff')
         before = file.stat().st_mtime_ns if file.exists() else None
-        output = run([linker,'-language','english','-fs_game','fd_relay','-modsource',phase],phase)
+        output = run([linker,'-language','english','-fs_game',mod.name,'-modsource',phase],phase)
         cached = re.search(rf'Linking "{phase}" .*: unchanged\.\.\.done:', output)
         if not file.exists() or not file.stat().st_size or (file.stat().st_mtime_ns == before and not cached):
             raise RuntimeError(f'No fresh fastfile at {file}. Inspect {log}.')
-    verify_zone(tools/MOD)
+    (verify or verify_zone)(tools/mod)
 
 
 def verify_zone(mod):

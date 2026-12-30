@@ -5,6 +5,7 @@
 # Generated logs & release archives
 build-logs/
 *.zip
+hatchet/motion/
 
 # Python / Blender temp artifacts
 __pycache__/
