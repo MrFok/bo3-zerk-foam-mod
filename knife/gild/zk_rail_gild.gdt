@@ -1,0 +1,12 @@
+{
+	"zk_rail_gild_view" ( "xmodel.gdf" )
+	{
+		"filename" "zk_gild\\zk_rail_gild_view.XMODEL_BIN"
+		"type" "animated"
+	}
+	"zk_rail_gild_world" ( "xmodel.gdf" )
+	{
+		"filename" "zk_gild\\zk_rail_gild_world.XMODEL_BIN"
+		"type" "animated"
+	}
+}

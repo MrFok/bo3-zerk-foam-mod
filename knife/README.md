@@ -1,5 +1,7 @@
 # ZERK Rail Knife
 
+[Optional Gild skin and animated preview](gild/README.md)
+
 The `zk_rail` Zombies mod replaces the two combat knife models with [Concept C](../studio/knife/ZERK-Knife-C.blend) and supplies five original sounds. Use the melee bind with the starter pistol.
 
 [Range test and slow-motion comparison](../ZERK-Rail-Knife-BO3.mp4) · [Side view](../studio/knife/ZERK-Knife-C-side.png) · [First-person study](../studio/knife/ZERK-Knife-C-hip.png)
