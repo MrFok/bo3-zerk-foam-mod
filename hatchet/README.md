@@ -1,5 +1,7 @@
 # ZERK Ripper Hatchet
 
+[Optional Gild skin and animated preview](gild/README.md)
+
 [Zerk Range gameplay](../Ripper-Hatchet-Wrench-BO3.mp4) · [Blender scene](../studio/out/axe/Zerk-Hatchet.blend)
 
 The Ripper uses a primary weapon slot. Press fire to swing. Switch back to the starter to use the regular quick-melee knife. The standalone mod registers the hatchet for Mystery Box selection and preview. Only Zerk Range (`zm_fd_range`) equips it automatically.

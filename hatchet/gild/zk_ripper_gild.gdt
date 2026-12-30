@@ -1,0 +1,12 @@
+{
+	"zk_ripper_gild_view" ( "xmodel.gdf" )
+	{
+		"filename" "zk_gild\\zk_ripper_gild_view.XMODEL_BIN"
+		"type" "animated"
+	}
+	"zk_ripper_gild_world" ( "xmodel.gdf" )
+	{
+		"filename" "zk_gild\\zk_ripper_gild_world.XMODEL_BIN"
+		"type" "animated"
+	}
+}
