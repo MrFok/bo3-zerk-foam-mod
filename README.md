@@ -47,7 +47,7 @@ For BO2 reloads, install NumPy and place either or both original archives at the
 | Zerk Relay-24 | `.build/bo2galil/Skye_BO2_Galil.zip` | 1.32 / 1.35 s |
 | Revolter 99 | `.build/hamr/Skye_BO2_HAMR.zip` | 1.30 / 1.30 s |
 
-The build verifies each archive and reads only the two standard first-person reloads. The archives and converted animations stay out of Git. A missing pack selects the installed AP9 motions for that weapon and prints the selection. An unrecognized archive stops the build. Run `python -I -B tools/check_reload.py` to check both weapons against the local motions.
+The build verifies each archive and reads the tactical and empty reloads. For Revolter it also reads the HAMR idle, hip fire and aimed fire motions to keep the support arm clear of the drum. The archives and converted animations stay out of Git. A missing pack selects the installed AP9 motions for that weapon and prints the selection. An unrecognized archive stops the build. Run `python -I -B tools/check_reload.py` to check both weapons against the local motions.
 
 From the extracted directory run these commands in order.
 
